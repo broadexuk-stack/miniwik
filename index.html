@@ -1,0 +1,1151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drive Wiki</title>
+<style>
+:root{--fg:#202122;--muted:#54595d;--line:#a2a9b1;--accent:#3366cc;--red:#ba0000;--side:#f6f6f6;--code:#f8f9fa}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--fg);background:#fff;display:flex;flex-direction:column;font-size:15px;line-height:1.6}
+header{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--side);flex-wrap:wrap}
+#wikiName{font-size:17px;font-weight:600;margin:0 12px 0 0;cursor:pointer}
+button{font:inherit;padding:4px 10px;border:1px solid var(--line);background:#fff;border-radius:3px;cursor:pointer}
+button:hover{background:#eaf3ff}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+#status{margin-left:auto;color:var(--muted);font-size:13px}
+.main{display:flex;flex:1;min-height:0}
+aside{width:250px;border-right:1px solid var(--line);background:var(--side);display:flex;flex-direction:column;min-height:0}
+aside input{margin:8px;padding:6px 8px;border:1px solid var(--line);border-radius:3px;font:inherit}
+#pagelist{overflow:auto;flex:1;list-style:none;margin:0;padding:0 0 8px}
+#pagelist li{padding:4px 12px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pagelist li:hover{background:#e8eef7}
+#pagelist li.active{background:#d6e4f7;font-weight:600}
+section{flex:1;overflow:auto;min-width:0;padding:16px 28px}
+#article h1,#article h2,#article h3{font-family:Georgia,"Times New Roman",serif;font-weight:normal;border-bottom:1px solid var(--line);margin:1.2em 0 .4em}
+#article h1{font-size:1.8em}
+#article h2{font-size:1.5em}
+#article h3{font-size:1.25em;border:none;font-weight:bold}
+#article h4,#article h5,#article h6{font-weight:bold}
+#article a{color:#0645ad;text-decoration:none}
+#article a:hover{text-decoration:underline}
+#article a.new{color:var(--red)}
+#article pre{background:var(--code);padding:8px;overflow:auto;border:1px solid #eaecf0;white-space:pre-wrap}
+table.wikitable{border-collapse:collapse;margin:1em 0}
+table.wikitable td,table.wikitable th{border:1px solid var(--line);padding:4px 8px;vertical-align:top}
+table.wikitable th{background:#eaecf0}
+hr{border:0;border-top:1px solid var(--line)}
+.catlinks{margin-top:2em;border-top:1px solid var(--line);padding-top:8px;color:var(--muted);font-size:14px}
+.toolbar{display:flex;gap:8px;margin-bottom:10px;align-items:center;flex-wrap:wrap}
+.notice{background:#fff8e0;border:1px solid #e8d48b;padding:6px 10px;margin-bottom:10px;border-radius:3px}
+.errbox{background:#fdecec;border:1px solid #e6a5a5;padding:6px 10px;margin-bottom:10px;border-radius:3px;color:var(--red)}
+.editor{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+textarea{width:100%;height:60vh;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;padding:8px;border:1px solid var(--line);resize:vertical}
+.preview{overflow:auto;height:60vh;border:1px dashed var(--line);padding:8px}
+.wfile{display:inline-block;max-width:100%;vertical-align:top}
+.wfile img{display:block;max-width:100%;height:auto}
+.wfile.thumb{border:1px solid #c8ccd1;padding:4px;background:#f8f9fa;margin:4px}
+.wfile.thumb.align-left{float:left;margin-right:12px}
+.wfile.thumb.align-right{float:right;margin-left:12px}
+.wfile.thumb.align-center{display:block;margin:4px auto}
+.wfile .cap{display:block;font-size:13px;color:var(--muted);padding:2px 2px 0}
+.wfile-bad{color:var(--red);font-style:italic}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:flex-start;justify-content:center;padding-top:10vh;z-index:10}
+.panel{background:#fff;border:1px solid var(--line);border-radius:4px;padding:12px 14px;width:min(480px,92vw);box-shadow:0 4px 16px rgba(0,0,0,.2)}
+.panel h3{margin:0 0 8px;font-size:16px}
+.panel input{width:100%;padding:6px 8px;font:inherit;border:1px solid var(--line);border-radius:3px;margin-bottom:8px}
+.picklist{list-style:none;margin:0 0 8px;padding:0;max-height:40vh;overflow:auto;border:1px solid #eaecf0}
+.picklist li{padding:4px 8px;cursor:pointer}
+.picklist li:hover{background:#e8eef7}
+.fmtbar{margin-bottom:8px}
+.snip{display:block;color:var(--muted);font-size:12px;white-space:normal}
+#pagelist li{display:flex;align-items:center;gap:6px}
+.lbody{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lbody .snip{white-space:normal}
+.edit-btn{font-size:12px;padding:1px 6px;flex:none}
+.nolist aside{display:none}
+@media (max-width:700px){.main{flex-direction:column}aside{width:auto;max-height:35vh}.editor{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <button id="btnSidebar" title="Hide or show the page list">Hide list</button>
+  <h1 id="wikiName" title="Click to rename">Wiki</h1>
+  <button id="btnFolder">Choose folder…</button>
+  <button id="btnSave">Save</button>
+  <span id="status">Starting…</span>
+</header>
+<div class="main">
+  <aside>
+    <input id="search" type="search" placeholder="Search all pages…">
+    <ul id="pagelist"></ul>
+    <div style="padding:8px"><button id="btnNewPage" style="width:100%">+ New page</button></div>
+  </aside>
+  <section>
+    <div id="toolbar" class="toolbar"></div>
+    <div id="article"></div>
+    <div id="catlinks" class="catlinks"></div>
+  </section>
+</div>
+
+<!-- resources/contents.js holds the page index. Page files in pages/ are loaded on demand. -->
+<script src="resources/config.js"></script>
+<script src="resources/contents.js"></script>
+<script>
+// PARSER-START
+const WikiParser = (() => {
+  // Escape HTML first; markup is then applied to escaped text, so user input cannot inject tags.
+  const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const unesc = s => s.replace(/&quot;/g, '"').replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
+
+  // Files live in ./files/ (and subfolders) beside the HTML file.
+  const IMG_EXT = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg']);
+  // Executable and script types are never linked. Extend this list if needed.
+  const BLOCKED_EXT = new Set(['exe', 'msi', 'msp', 'bat', 'cmd', 'com', 'scr', 'pif', 'ps1', 'psm1', 'vbs', 'vbe',
+    'wsf', 'wsh', 'hta', 'cpl', 'reg', 'lnk', 'js', 'jse', 'mjs', 'sh', 'bash', 'zsh', 'command', 'app', 'dmg',
+    'pkg', 'jar', 'apk', 'dll', 'so', 'dylib', 'php', 'py', 'rb', 'pl', 'html', 'htm', 'xhtml']);
+
+  // Accept only relative paths inside files/: no leading slash, no "..", no drive or URL schemes, no hidden segments.
+  function safePath(p) {
+    if (!p || /^[\/\\]/.test(p) || /^[a-z][a-z0-9+.-]*:/i.test(p) || /\\|\.\.|\0/.test(p)) return null;
+    const segs = p.split('/');
+    if (segs.some(s => !s || s.startsWith('.'))) return null;
+    return p;
+  }
+
+  function fileMarkup(inner) {
+    // inner is still HTML-escaped; the caption stays escaped, the path is decoded.
+    const parts = inner.split('|');
+    const path = safePath(unesc(parts[0]).trim());
+    if (!path) return '<span class="wfile-bad">[invalid file path]</span>';
+    const name = path.split('/').pop();
+    const dot = name.lastIndexOf('.');
+    const ext = dot < 0 ? '' : name.slice(dot + 1).toLowerCase();
+    const src = 'files/' + path.split('/').map(encodeURIComponent).join('/');
+
+    if (IMG_EXT.has(ext)) {
+      let width = null, align = null, thumb = false, caption = '';
+      for (const o of parts.slice(1).map(x => x.trim())) {
+        if (/^\d+px$/.test(o)) width = Math.min(2000, Math.max(16, parseInt(o, 10)));
+        else if (o === 'thumb' || o === 'thumbnail') thumb = true;
+        else if (['left', 'right', 'center', 'none'].includes(o)) align = o;
+        else caption = o;
+      }
+      const cls = ['wfile', thumb ? 'thumb' : '', align ? 'align-' + align : ''].filter(Boolean).join(' ');
+      const style = width ? ` style="width:${width}px"` : '';
+      const alt = caption || esc(name);
+      return `<span class="${cls}"${style}><img src="${src}" alt="${alt}" loading="lazy">` +
+        (caption ? `<span class="cap">${caption}</span>` : '') + `</span>`;
+    }
+
+    if (BLOCKED_EXT.has(ext) || !ext) return `<span class="wfile-bad">[blocked file type: ${esc(ext || 'none')}]</span>`;
+    const label = parts.length > 1 && parts[1].trim() ? parts[parts.length - 1].trim() : esc(name);
+    return `<a href="${src}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+  }
+
+  // Page address for a title: spaces become underscores, a real underscore is kept as %5F.
+  function pageHash(title) { return encodeURIComponent(title).replace(/_/g, '%5F').replace(/%20/g, '_'); }
+
+  function inline(s, ctx) {
+    // Files: [[File:path]], [[Image:path]], [[Media:path]] (images displayed, other files linked).
+    s = s.replace(/\[\[(?:File|Image|Media):([^\]]+)\]\]/gi, (_, inner) => fileMarkup(inner));
+    // Categories are removed from the text and collected for the footer.
+    s = s.replace(/\[\[Category:([^\]|]+)(?:\|[^\]]*)?\]\]/gi, (_, c) => {
+      ctx.categories.push(unesc(c).trim());
+      return '';
+    });
+    // Internal links: [[Target]] and [[Target|label]]. Red link if the target page does not exist.
+    s = s.replace(/\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g, (_, t, label) => {
+      const title = unesc(t).trim().replace(/_/g, ' ');
+      const shown = label ? label : esc(title);
+      const missing = ctx.exists && !ctx.exists(title);
+      return `<a href="#/${pageHash(title)}"${missing ? ' class="new"' : ''}>${shown}</a>`;
+    });
+    // External links with optional label: [http://url label] -> numbered when unlabelled.
+    s = s.replace(/\[((?:https?|ftp):\/\/[^\s\]]+)(?:\s+([^\]]+))?\]/g, (_, url, label) =>
+      `<a href="${url}" target="_blank" rel="noopener noreferrer">${label ? label : '[' + (++ctx.ext) + ']'}</a>`);
+    // Bare URLs.
+    s = s.replace(/(^|[\s(])((?:https?|ftp):\/\/[^\s<>"\[\]]+)/g, (_, pre, url) =>
+      `${pre}<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`);
+    // Bold/italic: ''' ... ''' and '' ... ''
+    s = s.replace(/'''''(.+?)'''''/g, '<b><i>$1</i></b>')
+         .replace(/'''(.+?)'''/g, '<b>$1</b>')
+         .replace(/''(.+?)''/g, '<i>$1</i>');
+    // Allow a small set of attribute-free HTML tags, as MediaWiki does.
+    s = s.replace(/&lt;(\/?)(b|i|u|s|strike|del|ins|sup|sub|small|big|code|tt|br|center|span|div)\s*(\/?)&gt;/gi,
+      (_, sl, tag, selfc) => tag.toLowerCase() === 'br' ? '<br>' : `<${sl}${tag.toLowerCase()}>`);
+    return s;
+  }
+
+  // Table attributes such as style="..." and class="...". Only a small safe set is allowed.
+  function safeAttrs(s) {
+    let out = '';
+    const re = /(style|class|colspan|rowspan|align)\s*=\s*&quot;([^&<>]*?)&quot;/gi;
+    let m;
+    while ((m = re.exec(s))) {
+      if (/url\(|expression|javascript/i.test(m[2])) continue;
+      out += ` ${m[1].toLowerCase()}="${m[2]}"`;
+    }
+    return out;
+  }
+
+  function render(src, opts) {
+    opts = opts || {};
+    const ctx = { stash: [], blocks: new Set(), categories: [], ext: 0, exists: opts.exists || null, redirect: null };
+    // Stash raw blocks so their contents are never parsed as markup.
+    const put = (html, block) => {
+      ctx.stash.push(html);
+      const id = ctx.stash.length - 1;
+      if (block) ctx.blocks.add(id);
+      return '\u0001' + id + '\u0001';
+    };
+    let text = String(src == null ? '' : src).replace(/\r\n?/g, '\n');
+    text = text.replace(/<nowiki>([\s\S]*?)<\/nowiki>/gi, (_, c) => put(esc(c), false));
+    text = text.replace(/<pre>([\s\S]*?)<\/pre>/gi, (_, c) => put('<pre>' + esc(c) + '</pre>', true));
+    text = text.replace(/^#REDIRECT\s*\[\[([^\]]+)\]\]/i, (_, t) => {
+      ctx.redirect = t.trim().replace(/_/g, ' ');
+      return '';
+    });
+    text = esc(text);
+
+    const lines = text.split('\n');
+    const out = [];
+    let para = [], list = [], pre = [], inTable = false, rowOpen = false, lastCell = -1;
+    // One cell: "attrs | content" if the part before a single bar looks like attributes.
+    const cellHtml = (raw, tag) => {
+      let content = raw.trim(), attrs = '';
+      const m = /^([^|\[\]]*)\|(?!\|)/.exec(content);
+      if (m && /=/.test(m[1])) { attrs = safeAttrs(m[1]); content = content.slice(m[0].length).trim(); }
+      return `<${tag}${attrs}>${inline(content, ctx)}</${tag}>`;
+    };
+
+    const flushPara = () => {
+      if (para.length) { out.push('<p>' + inline(para.join(' '), ctx) + '</p>'); para = []; }
+    };
+    const closeList = () => {
+      while (list.length) out.push('</li></' + (list.pop() === '#' ? 'ol' : 'ul') + '>');
+    };
+    const flushPre = () => {
+      if (pre.length) { out.push('<pre>' + pre.join('\n') + '</pre>'); pre = []; }
+    };
+    // Nested list handling: `list` holds the open list markers, one per depth level.
+    const listItem = (prefix, content) => {
+      const p = prefix;
+      let i = 0;
+      while (i < list.length && i < p.length && list[i] === p[i]) i++;
+      while (list.length > i) out.push('</li></' + (list.pop() === '#' ? 'ol' : 'ul') + '>');
+      if (p.length > i) {
+        for (let j = i; j < p.length; j++) {
+          list.push(p[j]);
+          out.push('<' + (p[j] === '#' ? 'ol' : 'ul') + '><li>');
+        }
+      } else if (i > 0) {
+        out.push('</li><li>');
+      }
+      out.push(inline(content, ctx));
+    };
+
+    for (const raw of lines) {
+      const trimmed = raw.trim();
+
+      // Table body
+      if (inTable) {
+        if (/^\|\}/.test(trimmed)) {
+          if (rowOpen) out.push('</tr>');
+          out.push('</table>');
+          inTable = false; rowOpen = false; lastCell = -1;
+        } else if (/^\|-/.test(trimmed)) {
+          if (rowOpen) out.push('</tr>');
+          out.push('<tr' + safeAttrs(trimmed.slice(2)) + '>'); rowOpen = true;
+        } else if (/^\|\+/.test(trimmed)) {
+          out.push('<caption>' + inline(trimmed.slice(2).trim(), ctx) + '</caption>');
+        } else if (/^[|!]/.test(trimmed)) {
+          if (!rowOpen) { out.push('<tr>'); rowOpen = true; }
+          const hdr = trimmed[0] === '!';
+          const tag = hdr ? 'th' : 'td';
+          for (const c of trimmed.slice(1).split(hdr ? /!!|\|\|/ : /\|\|/)) {
+            lastCell = out.length;
+            out.push(cellHtml(c, tag));
+          }
+        } else if (trimmed) {
+          // A line that doesn't start with a table marker continues the previous cell.
+          if (lastCell >= 0) out[lastCell] = out[lastCell].replace(/<\/(td|th)>$/, ' ' + inline(trimmed, ctx) + '</$1>');
+          else out.push(inline(trimmed, ctx));
+        }
+        continue;
+      }
+
+      // Blank line ends paragraphs, lists and preformatted blocks.
+      if (!trimmed) { flushPara(); closeList(); flushPre(); continue; }
+
+      // Leading space = preformatted text (MediaWiki convention).
+      if (raw.startsWith(' ')) { flushPara(); closeList(); pre.push(raw.slice(1)); continue; }
+      flushPre();
+
+      // Stashed block (<pre>...</pre>) on its own line.
+      const ph = /^\u0001(\d+)\u0001$/.exec(trimmed);
+      if (ph && ctx.blocks.has(+ph[1])) { flushPara(); closeList(); out.push(trimmed); continue; }
+
+      if (/^\{\|/.test(trimmed)) {
+        flushPara(); closeList();
+        let tattrs = safeAttrs(trimmed.slice(2));
+        if (!/ class=/.test(tattrs)) tattrs = ' class="wikitable"' + tattrs;
+        out.push('<table' + tattrs + '>');
+        inTable = true; rowOpen = false; lastCell = -1;
+        continue;
+      }
+
+      // Headings: = H1 =, == H2 ==, ... up to six levels.
+      const h = /^(={1,6})(.+?)\1\s*$/.exec(trimmed);
+      if (h) {
+        flushPara(); closeList();
+        const lvl = h[1].length;
+        out.push(`<h${lvl}>${inline(h[2].trim(), ctx)}</h${lvl}>`);
+        continue;
+      }
+
+      if (/^-{4,}$/.test(trimmed)) { flushPara(); closeList(); out.push('<hr>'); continue; }
+
+      const li = /^([*#]+)\s*(.*)$/.exec(trimmed);
+      if (li) { flushPara(); listItem(li[1], li[2]); continue; }
+
+      closeList();
+      para.push(trimmed);
+    }
+
+    flushPara(); closeList(); flushPre();
+    if (inTable) { if (rowOpen) out.push('</tr>'); out.push('</table>'); }
+
+    let html = out.join('\n');
+    html = html.replace(/\u0001(\d+)\u0001/g, (_, n) => ctx.stash[n]);
+    return { html, categories: ctx.categories, redirect: ctx.redirect };
+  }
+
+  // Used by the editor to decide what can be inserted: 'image', 'file' or 'blocked'.
+  function fileKind(path) {
+    const name = path.split('/').pop();
+    const dot = name.lastIndexOf('.');
+    const ext = dot < 0 ? '' : name.slice(dot + 1).toLowerCase();
+    if (IMG_EXT.has(ext)) return 'image';
+    if (BLOCKED_EXT.has(ext) || !ext) return 'blocked';
+    return 'file';
+  }
+
+  return { render, esc, unesc, fileKind, pageHash };
+})();
+// PARSER-END
+// ---------- App ----------
+// Each page file in pages/ calls WikiDefine(...) when the browser loads it.
+window.WikiDefine = function (p) {
+  if (p && typeof p.title === 'string' && typeof p.content === 'string') {
+    state.pages[p.title] = { title: p.title, content: p.content, modified: p.modified || '' };
+  }
+};
+
+const DEFAULT_PAGE = 'Main Page';
+const WELCOME = "'''Welcome to your wiki!'''\n\nEdit this page, or create new ones with [[New page|links]].\n\n== Formatting ==\n* Bullet list\n** nested item\n# Numbered list\n\n''Italic'' and '''bold''', with [https://www.mediawiki.org MediaWiki] links.";
+const HAS_DIR = typeof window.showDirectoryPicker === 'function';
+// Auto-save needs the folder API, which Chrome and Edge provide (Safari and Firefox do not).
+const IS_CHROME_OR_EDGE = /\b(Chrome|Edg)\//.test(navigator.userAgent);
+const AUTOSAVE_MS = 1500;
+let autosaveTimer = null;
+const $ = id => document.getElementById(id);
+// Set readOnly: true in resources/config.js to lock the wiki.
+const READ_ONLY = !!(window.WIKI_CONFIG && window.WIKI_CONFIG.readOnly);
+
+const state = {
+  index: null,              // {format, version, name, pages: {title: {file, modified}}}  (from contents.js)
+  pages: {},                // title -> {title, content, modified}, loaded page bodies
+  loading: {},              // title -> promise, while a page is loading
+  dirtyPages: new Set(),    // titles whose page file needs writing
+  deletedFiles: new Set(),  // file names to remove from pages/
+  indexDirty: false,        // contents.js needs writing
+  dirHandle: null,          // folder handle (Chromium only) used for reading and saving
+  current: DEFAULT_PAGE,
+  editing: false,
+  editDirty: false
+};
+let renderSeq = 0;
+
+const has = t => !!state.index && Object.prototype.hasOwnProperty.call(state.index.pages, t);
+const isDirty = () => state.indexDirty || state.dirtyPages.size > 0 || state.deletedFiles.size > 0;
+
+function setStatus(msg) { $('status').textContent = msg; }
+// Hide the folder and save buttons when auto-save is running, so people don't press them by mistake.
+function updateToolbar() {
+  const auto = IS_CHROME_OR_EDGE && HAS_DIR && !!state.dirHandle;
+  $('btnFolder').hidden = READ_ONLY || auto;
+  $('btnSave').hidden = READ_ONLY || auto;
+  $('btnNewPage').hidden = READ_ONLY;
+}
+function markDirty() { state.indexDirty = true; setStatus('Unsaved changes'); scheduleAutosave(); }
+function btn(label, fn, cls) {
+  const b = document.createElement('button');
+  b.textContent = label;
+  if (cls) b.className = cls;
+  b.onclick = fn;
+  return b;
+}
+function errorBox(msg) {
+  const d = document.createElement('div');
+  d.className = 'errbox';
+  d.textContent = msg;
+  return d;
+}
+
+// ----- Reading -----
+function parsePageText(text) {
+  const m = /^\s*WikiDefine\(([\s\S]*)\);?\s*$/.exec(text);
+  if (!m) throw new Error('Not a page file');
+  const p = JSON.parse(m[1]);
+  if (typeof p.title !== 'string' || typeof p.content !== 'string') throw new Error('Page file is missing title or content');
+  return { title: p.title, content: p.content, modified: p.modified || '' };
+}
+
+function parseIndexText(text) {
+  const m = /^\s*window\.WIKI_INDEX\s*=\s*([\s\S]*?);?\s*$/.exec(text);
+  if (!m) throw new Error('Not an index file');
+  const idx = JSON.parse(m[1]);
+  if (!idx || typeof idx.pages !== 'object' || Array.isArray(idx.pages)) throw new Error('Index has no pages');
+  return idx;
+}
+
+// Without a folder handle, pages load through a script tag, which works from file://.
+function loadViaScript(title, file) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'pages/' + file;
+    s.onload = () => state.pages[title]
+      ? resolve(state.pages[title])
+      : reject(new Error(`pages/${file} does not define "${title}"`));
+    s.onerror = () => reject(new Error(`Could not load pages/${file}`));
+    document.head.appendChild(s);
+  });
+}
+
+// With a folder handle (Chromium), read the file directly.
+async function loadViaHandle(title, file) {
+  const pagesDir = await state.dirHandle.getDirectoryHandle('pages');
+  const fh = await pagesDir.getFileHandle(file);
+  const p = parsePageText(await (await fh.getFile()).text());
+  if (p.title !== title) throw new Error(`pages/${file} holds "${p.title}", not "${title}"`);
+  state.pages[title] = p;
+  return p;
+}
+
+function loadPage(title) {
+  if (!has(title)) return Promise.resolve(null);
+  if (state.pages[title]) return Promise.resolve(state.pages[title]);
+  if (state.loading[title]) return state.loading[title];
+  const file = state.index.pages[title].file;
+  const p = (state.dirHandle ? loadViaHandle(title, file) : loadViaScript(title, file))
+    .catch(err => { delete state.loading[title]; throw err; });
+  state.loading[title] = p;
+  return p;
+}
+
+// ----- Naming -----
+function slugify(t) {
+  // Spaces become underscores, other punctuation becomes hyphens.
+  return t.trim().toLowerCase().replace(/[^a-z0-9]+/g, run => run.includes(' ') ? '_' : '-').replace(/^[-_]+|[-_]+$/g, '') || 'page';
+}
+function newFileName(title) {
+  const base = slugify(title);
+  const taken = new Set([...Object.values(state.index.pages).map(p => p.file), ...state.deletedFiles]);
+  let name = base + '.js', n = 2;
+  while (taken.has(name)) name = `${base}-${n++}.js`;
+  return name;
+}
+
+// ----- Routing and rendering -----
+function currentFromHash() {
+  let h = location.hash.replace(/^#\/?/, '').replace(/_/g, ' ');
+  try { h = decodeURIComponent(h); } catch (e) {}
+  return h.trim() || DEFAULT_PAGE;
+}
+function go(title) { location.hash = '#/' + WikiParser.pageHash(title); }
+
+async function route() {
+  const title = currentFromHash();
+  // Already on this page in edit mode (e.g. after New page set it up): keep the editor open.
+  if (title === state.current && state.editing) return;
+  if (state.editing && state.editDirty && title !== state.current &&
+      !confirm('Discard unsaved edits to this page?')) {
+    location.hash = '#/' + WikiParser.pageHash(state.current);
+    return;
+  }
+  state.editing = false;
+  state.editDirty = false;
+  state.current = title;
+  await showPage();
+  renderList();
+}
+
+function renderList() {
+  if (!state.index) return;
+  const q = $('search').value.trim().toLowerCase();
+  const ul = $('pagelist');
+  ul.textContent = '';
+  // The default page always comes first; the rest are alphabetical.
+  const titles = Object.keys(state.index.pages).sort((a, b) =>
+    a === DEFAULT_PAGE ? -1 : b === DEFAULT_PAGE ? 1 : a.localeCompare(b));
+  for (const t of titles) {
+    const pg = state.pages[t];
+    let snippet = '';
+    if (q) {
+      const at = pg ? pg.content.toLowerCase().indexOf(q) : -1;
+      if (!t.toLowerCase().includes(q) && at < 0) continue;
+      if (at >= 0) snippet = snippetAround(pg.content, at, q.length);
+    }
+    const li = document.createElement('li');
+    const body = document.createElement('div');
+    body.className = 'lbody';
+    body.textContent = t;
+    if (snippet) {
+      const sm = document.createElement('span');
+      sm.className = 'snip';
+      sm.textContent = snippet;
+      body.appendChild(sm);
+    }
+    const eb = document.createElement('button');
+    eb.className = 'edit-btn';
+    eb.textContent = 'Edit';
+    eb.onclick = e => { e.stopPropagation(); editPage(t); };
+    li.append(...(READ_ONLY ? [body] : [body, eb]));
+    if (t === state.current) li.classList.add('active');
+    li.onclick = () => go(t);
+    ul.appendChild(li);
+  }
+}
+
+async function showPage() {
+  const seq = ++renderSeq;
+  const t = state.current;
+  const toolbar = $('toolbar'), article = $('article'), cats = $('catlinks');
+  toolbar.textContent = ''; article.textContent = ''; cats.textContent = '';
+  document.title = `${t} – ${state.index.name}`;
+
+  if (state.editing) return showEditor(seq);
+
+  const h = document.createElement('h1');
+  h.textContent = t;
+  article.appendChild(h);
+
+  if (!has(t)) {
+    const p = document.createElement('p');
+    p.textContent = 'This page does not exist yet.';
+    article.appendChild(p);
+    if (!READ_ONLY) toolbar.appendChild(btn('Create page', startEdit, 'primary'));
+    return;
+  }
+
+  let page;
+  try { page = await loadPage(t); } catch (e) {
+    if (seq === renderSeq) article.appendChild(errorBox(e.message));
+    return;
+  }
+  if (seq !== renderSeq) return;
+
+  const r = WikiParser.render(page.content, { exists: has });
+  if (r.redirect) {
+    const n = document.createElement('div');
+    n.className = 'notice';
+    n.append('Redirects to ');
+    const a = document.createElement('a');
+    a.href = '#/' + WikiParser.pageHash(r.redirect);
+    a.textContent = r.redirect;
+    n.appendChild(a);
+    article.appendChild(n);
+  }
+  const body = document.createElement('div');
+  body.innerHTML = r.html;
+  article.appendChild(body);
+
+  // Edit, rename and delete are in the page list and the editor toolbar.
+  if (r.categories.length) cats.textContent = 'Categories: ' + r.categories.join(', ');
+}
+
+async function startEdit() {
+  if (READ_ONLY) return;
+  if (has(state.current)) {
+    try { await loadPage(state.current); } catch (e) { alert(e.message); return; }
+  }
+  state.editing = true;
+  state.editDirty = false;
+  showPage();
+}
+
+function showEditor(seq) {
+  const t = state.current;
+  const page = has(t) ? state.pages[t] : null;
+  const toolbar = $('toolbar'), article = $('article');
+  if (seq !== renderSeq) return;
+
+  const h = document.createElement('h1');
+  h.textContent = 'Editing: ' + t;
+  article.appendChild(h);
+
+  toolbar.append(
+    btn('Save page', () => savePage(document.querySelector('#article textarea').value), 'primary'),
+    btn('Cancel', () => { state.editing = false; state.editDirty = false; showPage(); }),
+    btn('Rename', renamePage),
+    ...(state.current === DEFAULT_PAGE ? [] : [btn('Delete page', deletePage)])
+  );
+
+  const wrap = document.createElement('div');
+  wrap.className = 'editor';
+  const ta = document.createElement('textarea');
+  ta.value = page ? page.content : '';
+  const pv = document.createElement('div');
+  pv.className = 'preview';
+  const refresh = () => { pv.innerHTML = WikiParser.render(ta.value, { exists: has }).html; };
+  ta.oninput = () => { state.editDirty = true; refresh(); };
+  wrap.append(ta, pv);
+  article.appendChild(formatBar(ta));
+  article.appendChild(wrap);
+  refresh();
+  ta.focus();
+}
+
+// ----- Editing pages -----
+function savePage(content) {
+  if (READ_ONLY) return;
+  const t = state.current;
+  const now = new Date().toISOString();
+  if (!has(t)) state.index.pages[t] = { file: newFileName(t), modified: now };
+  else state.index.pages[t].modified = now;
+  state.pages[t] = { title: t, content, modified: now };
+  state.dirtyPages.add(t);
+  state.editing = false;
+  state.editDirty = false;
+  markDirty();
+  showPage();
+  renderList();
+}
+
+function deletePage() {
+  if (READ_ONLY) return;
+  const t = state.current;
+  if (t === DEFAULT_PAGE) { alert('The Main Page cannot be deleted.'); return; }
+  if (!has(t) || !confirm(`Delete "${t}"?`)) return;
+  state.deletedFiles.add(state.index.pages[t].file);
+  state.dirtyPages.delete(t);
+  delete state.pages[t];
+  delete state.index.pages[t];
+  state.editing = false;
+  state.editDirty = false;
+  markDirty();
+  const rest = Object.keys(state.index.pages).sort();
+  go(rest[0] || DEFAULT_PAGE);
+  route();
+}
+
+function newPage() {
+  if (READ_ONLY) return;
+  const t = (prompt('New page title:') || '').trim();
+  if (!t) return;
+  if (has(t)) { go(t); return; }
+  if (state.editing && state.editDirty && !confirm('Discard unsaved edits to this page?')) return;
+  // Open the editor straight away, rather than showing the "Create page" screen.
+  state.current = t;
+  state.editing = true;
+  state.editDirty = false;
+  go(t);
+  showPage();
+  renderList();
+}
+
+// ----- Writing -----
+function pageFileText(p) {
+  return `WikiDefine(${JSON.stringify({ title: p.title, content: p.content, modified: p.modified }, null, 2)});\n`;
+}
+function indexFileText() {
+  return `window.WIKI_INDEX = ${JSON.stringify(state.index, null, 2)};\n`;
+}
+async function writeHandle(dirH, name, text) {
+  const fh = await dirH.getFileHandle(name, { create: true });
+  const w = await fh.createWritable();
+  await w.write(text);
+  await w.close();
+}
+
+async function doSaveAll(quiet) {
+  if (READ_ONLY) return;
+  if (!isDirty()) { setStatus('Nothing to save'); return; }
+  if (!state.dirHandle) return downloadAll();
+  try {
+    const pagesDir = await state.dirHandle.getDirectoryHandle('pages', { create: true });
+    // Deletions first, so a new page can safely reuse a deleted file name.
+    for (const f of state.deletedFiles) {
+      try { await pagesDir.removeEntry(f); } catch (e) { if (e.name !== 'NotFoundError') throw e; }
+    }
+    for (const t of state.dirtyPages) {
+      await writeHandle(pagesDir, state.index.pages[t].file, pageFileText(state.pages[t]));
+    }
+    // Index is written last, so it never points at a file that doesn't exist yet.
+    if (state.indexDirty) await writeHandle(await state.dirHandle.getDirectoryHandle('resources', { create: true }), 'contents.js', indexFileText());
+    state.deletedFiles.clear();
+    state.dirtyPages.clear();
+    state.indexDirty = false;
+    setStatus('Saved at ' + new Date().toLocaleTimeString());
+  } catch (e) {
+    if (quiet) {
+      setStatus('Auto-save failed – changes still pending. Press Ctrl+S to try again.');
+    } else {
+      alert('Save failed: ' + e.message);
+      setStatus('Save failed – changes still pending');
+    }
+  }
+}
+
+// Saves run one at a time, so an auto-save and a manual Save cannot overlap.
+let saveChain = Promise.resolve();
+function saveAll(quiet) {
+  saveChain = saveChain.then(() => doSaveAll(quiet), () => doSaveAll(quiet));
+  return saveChain;
+}
+
+function scheduleAutosave() {
+  if (READ_ONLY) return;
+  if (!IS_CHROME_OR_EDGE || !HAS_DIR || !state.dirHandle) return;
+  clearTimeout(autosaveTimer);
+  autosaveTimer = setTimeout(() => {
+    autosaveTimer = null;
+    if (isDirty()) saveAll(true);
+  }, AUTOSAVE_MS);
+}
+
+// Fallback for browsers without folder access: download changed files for you to copy into place.
+function download(name, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/javascript' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+function downloadAll() {
+  const files = [];
+  for (const t of state.dirtyPages) files.push([state.index.pages[t].file, pageFileText(state.pages[t])]);
+  if (state.indexDirty) files.push(['contents.js', indexFileText()]);
+  files.forEach(([name, text], i) => setTimeout(() => download(name, text), i * 300));
+  const deleted = [...state.deletedFiles];
+  const msg = `Downloaded ${files.length} file(s).\n\nCopy them into your wiki folder:\n` +
+    files.map(([n]) => `  ${n === 'contents.js' ? 'resources/contents.js' : 'pages/' + n}`).join('\n') +
+    (deleted.length ? `\n\nDelete these from pages/:\n` + deleted.map(f => '  pages/' + f).join('\n') : '') +
+    `\n\nDownloads may be named like "main (1).js" if the names clash.`;
+  alert(msg);
+  state.dirtyPages.clear();
+  state.deletedFiles.clear();
+  state.indexDirty = false;
+  setStatus('Downloaded – copy the files into your wiki folder');
+}
+
+// ----- Folder and wiki management -----
+function newWikiState(name) {
+  const now = new Date().toISOString();
+  state.index = { format: 'drive-wiki', version: 2, name, pages: { [DEFAULT_PAGE]: { file: 'main-page.js', modified: now } } };
+  state.pages = { [DEFAULT_PAGE]: { title: DEFAULT_PAGE, content: WELCOME, modified: now } };
+  state.loading = {};
+  state.dirtyPages = new Set([DEFAULT_PAGE]);
+  state.deletedFiles = new Set();
+  state.indexDirty = true;
+  state.dirHandle = null;
+}
+
+async function chooseFolder() {
+  if (READ_ONLY) return;
+  if (!HAS_DIR) {
+    alert('Choosing a folder needs Chrome or Edge. In other browsers, Save downloads the changed files for you to copy into place.');
+    return;
+  }
+  let dir;
+  try { dir = await window.showDirectoryPicker({ mode: 'readwrite' }); } catch (e) {
+    if (e.name !== 'AbortError') alert(e.message);
+    return;
+  }
+  let indexText = null;
+  try { indexText = await (await (await (await dir.getDirectoryHandle('resources')).getFileHandle('contents.js')).getFile()).text(); } catch (e) {}
+
+  if (indexText !== null) {
+    if (isDirty() && !confirm('Discard unsaved changes and load the wiki in this folder?')) return;
+    let idx;
+    try { idx = parseIndexText(indexText); } catch (e) { alert('contents.js in that folder could not be read: ' + e.message); return; }
+    state.index = idx;
+    state.pages = {};
+    state.loading = {};
+    state.dirtyPages.clear();
+    state.deletedFiles.clear();
+    state.indexDirty = false;
+    state.dirHandle = dir;
+    updateToolbar();
+    rememberFolder(dir);
+    $('wikiName').textContent = idx.name || 'Wiki';
+    setStatus('Connected to ' + dir.name);
+    const titles = Object.keys(idx.pages).sort();
+    state.current = idx.pages[DEFAULT_PAGE] ? DEFAULT_PAGE : (titles[0] || DEFAULT_PAGE);
+    go(state.current);
+    await route();
+  } else {
+    if (!confirm(`"${dir.name}" has no contents.js. Save the open wiki into it?`)) return;
+    try {
+      await Promise.all(Object.keys(state.index.pages).map(t => loadPage(t)));
+    } catch (e) { alert('Could not load every page first: ' + e.message); return; }
+    state.dirHandle = dir;
+    updateToolbar();
+    rememberFolder(dir);
+    Object.keys(state.index.pages).forEach(t => state.dirtyPages.add(t));
+    state.indexDirty = true;
+    setStatus('Connected to ' + dir.name + ' – press Save to write it');
+    scheduleAutosave();
+  }
+  renderList();
+}
+
+function renameWiki() {
+  const n = (prompt('Wiki name', state.index.name) || '').trim();
+  if (!n) return;
+  state.index.name = n;
+  $('wikiName').textContent = n;
+  markDirty();
+}
+
+// ----- Search -----
+let searchTimer = null;
+let searchToken = 0;
+
+function snippetAround(text, at, len) {
+  const start = Math.max(0, at - 30), end = Math.min(text.length, at + len + 50);
+  const piece = text.slice(start, end).replace(/'''|''|\[\[|\]\]/g, '').replace(/\s+/g, ' ').trim();
+  return (start > 0 ? '…' : '') + piece + (end < text.length ? '…' : '');
+}
+
+// Loads every page so that search covers the whole wiki, then refreshes the list.
+async function searchAll() {
+  const token = ++searchToken;
+  const results = await Promise.allSettled(Object.keys(state.index.pages).map(t => loadPage(t)));
+  if (token !== searchToken) return;
+  renderList();
+  const failed = results.filter(r => r.status === 'rejected').length;
+  if (failed) setStatus(`${failed} page(s) could not be loaded, so search skipped them`);
+}
+
+function onSearchInput() {
+  renderList();
+  clearTimeout(searchTimer);
+  if ($('search').value.trim()) searchTimer = setTimeout(searchAll, 200);
+}
+
+// ----- Link helpers (editor toolbar) -----
+function selectedText(ta) { return ta.value.slice(ta.selectionStart, ta.selectionEnd); }
+
+function replaceSelection(ta, text) {
+  const s = ta.selectionStart, e = ta.selectionEnd;
+  ta.value = ta.value.slice(0, s) + text + ta.value.slice(e);
+  ta.focus();
+  ta.setSelectionRange(s + text.length, s + text.length);
+  ta.dispatchEvent(new Event('input'));
+}
+
+function wrapSelection(ta, before, after, placeholder) {
+  const sel = selectedText(ta) || placeholder;
+  replaceSelection(ta, before + sel + after);
+}
+
+// A searchable list that also accepts typed text. Resolves to the chosen text, or null if cancelled.
+// If refresh is given, the list is reloaded when the picker opens and by the Refresh list button.
+function pickFrom(title, items, hint, refresh) {
+  return new Promise(resolve => {
+    let list = items;
+    const overlay = document.createElement('div');
+    overlay.className = 'overlay';
+    const panel = document.createElement('div');
+    panel.className = 'panel';
+    const h = document.createElement('h3');
+    h.textContent = title;
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.placeholder = hint || 'Type or pick…';
+    const ul = document.createElement('ul');
+    ul.className = 'picklist';
+    const done = v => { overlay.remove(); resolve(v); };
+    const render = () => {
+      const q = input.value.trim().toLowerCase();
+      ul.textContent = '';
+      for (const it of list.filter(x => !q || x.toLowerCase().includes(q)).slice(0, 200)) {
+        const li = document.createElement('li');
+        li.textContent = it;
+        li.onclick = () => done(it);
+        ul.appendChild(li);
+      }
+    };
+    input.oninput = render;
+    input.onkeydown = e => {
+      if (e.key === 'Enter') { e.preventDefault(); const v = input.value.trim(); if (v) done(v); }
+      if (e.key === 'Escape') done(null);
+    };
+    overlay.onclick = e => { if (e.target === overlay) done(null); };
+    const extra = refresh
+      ? [btn('Refresh list', async () => { list = await refresh(); render(); })]
+      : [];
+    panel.append(h, input, ul, ...extra, btn('Cancel', () => done(null)));
+    overlay.appendChild(panel);
+    document.body.appendChild(overlay);
+    render();
+    input.focus();
+    if (refresh) refresh().then(v => { list = v; render(); });
+  });
+}
+
+async function listFiles(dir, prefix = '') {
+  const out = [];
+  for await (const [name, h] of dir.entries()) {
+    if (name.startsWith('.')) continue;
+    if (h.kind === 'file') out.push(prefix + name);
+    else out.push(...(await listFiles(h, prefix + name + '/')));
+  }
+  return out;
+}
+
+// Lists files from files/ each time the picker opens; otherwise the user types a path.
+async function pickFile(title, imagesOnly) {
+  const loadFiles = async () => {
+    if (!state.dirHandle) return [];
+    try {
+      const all = await listFiles(await state.dirHandle.getDirectoryHandle('files'));
+      return all.filter(p => {
+        const k = WikiParser.fileKind(p);
+        return imagesOnly ? k === 'image' : k !== 'blocked';
+      }).sort();
+    } catch (e) { return []; }
+  };
+  const items = await loadFiles();
+  const hint = state.dirHandle
+    ? 'Type a path or pick one'
+    : 'Type a path, such as manual/guide.pdf (connect a folder to browse)';
+  const path = await pickFrom(title, items, hint, loadFiles);
+  if (!path) return null;
+  const k = WikiParser.fileKind(path);
+  if (k === 'blocked' || (imagesOnly && k !== 'image')) {
+    alert(imagesOnly ? 'Choose a picture (PNG, JPG, GIF, WebP or SVG).' : 'That file type cannot be linked.');
+    return null;
+  }
+  return path;
+}
+
+function formatBar(ta) {
+  const bar = document.createElement('div');
+  bar.className = 'toolbar fmtbar';
+  bar.append(
+    btn('Bold', () => wrapSelection(ta, "'''", "'''", 'bold')),
+    btn('Italic', () => wrapSelection(ta, "''", "''", 'italic')),
+    btn('Heading', () => wrapSelection(ta, '\n== ', ' ==\n', 'Heading')),
+    btn('Page link', async () => {
+      const sel = selectedText(ta);
+      const t = ((await pickFrom('Link to which page?', Object.keys(state.index.pages).sort(), 'Type a page name or pick one')) || '').trim();
+      if (!t) return;
+      replaceSelection(ta, sel && sel !== t ? `[[${t}|${sel}]]` : `[[${t}]]`);
+    }),
+    btn('Web link', async () => {
+      const sel = selectedText(ta);
+      const url = ((await pickFrom('Web address', [], 'https://…')) || '').trim();
+      if (!url) return;
+      if (!/^https?:\/\/\S+$/i.test(url)) { alert('Web addresses must start with http:// or https://'); return; }
+      replaceSelection(ta, sel ? `[${url} ${sel}]` : `[${url}]`);
+    }),
+    btn('File link', async () => {
+      const sel = selectedText(ta);
+      const path = await pickFile('Link to a file', false);
+      if (!path) return;
+      replaceSelection(ta, `[[Media:${path}${sel ? '|' + sel : ''}]]`);
+    }),
+    btn('Table', () => replaceSelection(ta, '\n{| class="wikitable"\n|+ Caption\n! Header 1 !! Header 2\n|-\n| Cell 1 || Cell 2\n|}\n')),
+    btn('Image', async () => {
+      const cap = selectedText(ta);
+      const path = await pickFile('Insert a picture', true);
+      if (!path) return;
+      replaceSelection(ta, `[[File:${path}|300px|thumb${cap ? '|' + cap : ''}]]`);
+    })
+  );
+  return bar;
+}
+
+// ----- Rename -----
+// Matches [[Title]] and [[Title|label]], treating spaces and underscores alike.
+function linkPattern(title) {
+  const body = title.trim().split(/[ _]+/)
+    .map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('[ _]+');
+  return new RegExp('\\[\\[\\s*' + body + '\\s*(\\|[^\\]]*)?\\]\\]', 'g');
+}
+
+async function renamePage() {
+  if (READ_ONLY) return;
+  const old = state.current;
+  if (!has(old)) return;
+  const nt = (prompt(`Rename "${old}" to:`, old) || '').trim();
+  if (!nt || nt === old) return;
+  if (has(nt)) { alert(`A page called "${nt}" already exists.`); return; }
+  if (state.editing && state.editDirty && !confirm('Rename will discard unsaved edits to this page. Continue?')) return;
+  state.editing = false;
+  state.editDirty = false;
+  // Every page is loaded so that links to the old title can be updated.
+  try {
+    await Promise.all(Object.keys(state.index.pages).map(t => loadPage(t)));
+  } catch (e) {
+    alert('Could not load every page to update its links: ' + e.message);
+    return;
+  }
+  const now = new Date().toISOString();
+  const pattern = linkPattern(old);
+  let updated = 0;
+  for (const t of Object.keys(state.index.pages)) {
+    const pg = state.pages[t];
+    const next = pg.content.replace(pattern, (m, pipe) => pipe ? `[[${nt}${pipe}` : `[[${nt}|${old}]]`);
+    if (next === pg.content) continue;
+    state.pages[t] = { ...pg, content: next, modified: now };
+    state.index.pages[t].modified = now;
+    state.dirtyPages.add(t);
+    updated++;
+  }
+  // The file keeps its name; it is rewritten with the new title on Save.
+  const oldPage = state.pages[old];
+  const file = state.index.pages[old].file;
+  delete state.index.pages[old];
+  delete state.pages[old];
+  state.dirtyPages.delete(old);
+  state.index.pages[nt] = { file, modified: now };
+  state.pages[nt] = { title: nt, content: oldPage.content, modified: now };
+  state.dirtyPages.add(nt);
+  state.current = nt;
+  markDirty();
+  setStatus(`Renamed to "${nt}" – ${updated} other page(s) updated. Unsaved changes`);
+  go(nt);
+  showPage();
+  renderList();
+}
+
+// Opens a page straight into the editor from the page list.
+async function editPage(t) {
+  if (READ_ONLY) return;
+  if (!has(t)) return;
+  if (t === state.current && state.editing) return;
+  if (state.editing && state.editDirty && !confirm('Discard unsaved edits to this page?')) return;
+  try { await loadPage(t); } catch (e) { alert(e.message); return; }
+  state.current = t;
+  state.editing = true;
+  state.editDirty = false;
+  go(t);
+  showPage();
+  renderList();
+}
+
+// ----- Wiring -----
+$('btnFolder').onclick = chooseFolder;
+$('btnSave').onclick = () => saveAll(false);
+$('btnNewPage').onclick = newPage;
+$('btnSidebar').onclick = () => {
+  const hidden = document.body.classList.toggle('nolist');
+  $('btnSidebar').textContent = hidden ? 'Show list' : 'Hide list';
+};
+$('wikiName').onclick = renameWiki;
+$('search').oninput = onSearchInput;
+window.addEventListener('hashchange', route);
+window.addEventListener('beforeunload', e => { if (isDirty()) { e.preventDefault(); e.returnValue = ''; } });
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    e.preventDefault();
+    if (READ_ONLY) return;
+    if (state.editing) savePage(document.querySelector('#article textarea').value);
+    saveAll(false);
+  }
+});
+
+// ----- Remembering the folder between visits -----
+// Chrome can store a folder handle in the browser's database. After a reload it needs permission again,
+// and that request must come from a click, so the app shows a Reconnect button.
+function idbOpen() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open('drive-wiki', 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('handles');
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function idbPut(key, value) {
+  const db = await idbOpen();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('handles', 'readwrite');
+    tx.objectStore('handles').put(value, key);
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onerror = () => reject(tx.error);
+  });
+}
+async function idbGet(key) {
+  const db = await idbOpen();
+  return new Promise((resolve, reject) => {
+    const req = db.transaction('handles').objectStore('handles').get(key);
+    req.onsuccess = () => { db.close(); resolve(req.result || null); };
+    req.onerror = () => reject(req.error);
+  });
+}
+function rememberFolder(dir) { idbPut('folder', dir).catch(() => {}); }
+
+async function offerReconnect() {
+  if (READ_ONLY) return;
+  if (!IS_CHROME_OR_EDGE || !HAS_DIR) return;
+  let dir = null;
+  try { dir = await idbGet('folder'); } catch (e) { return; }
+  if (!dir) return;
+  if ((await dir.queryPermission({ mode: 'readwrite' })) === 'granted') {
+    state.dirHandle = dir;
+    updateToolbar();
+    setStatus('Connected to ' + dir.name + ' – auto-save on');
+    return;
+  }
+  const connect = async () => {
+    try {
+      if ((await dir.requestPermission({ mode: 'readwrite' })) !== 'granted') return;
+    } catch (e) { return; }
+    state.dirHandle = dir;
+    updateToolbar();
+    if (b.isConnected) b.remove();
+    setStatus('Reconnected to ' + dir.name + ' – auto-save on');
+    scheduleAutosave();
+  };
+  // Browsers only show the permission prompt in response to a user action, so the first click or key press
+  // on the page asks for it. The Reconnect button stays as a fallback if that prompt is dismissed.
+  const once = () => {
+    document.removeEventListener('pointerdown', once, true);
+    document.removeEventListener('keydown', once, true);
+    connect();
+  };
+  document.addEventListener('pointerdown', once, true);
+  document.addEventListener('keydown', once, true);
+  const b = btn('Reconnect folder', connect);
+  b.id = 'btnReconnect';
+  $('btnSave').before(b);
+  setStatus('Click anywhere to reconnect the folder and turn on auto-save');
+}
+
+function boot() {
+  if (window.WIKI_INDEX && typeof window.WIKI_INDEX.pages === 'object') {
+    state.index = window.WIKI_INDEX;
+    setStatus('Loaded ' + (state.index.name || 'wiki'));
+  } else {
+    newWikiState('My Wiki');
+    setStatus('No wiki found – choose a folder, then Save');
+  }
+  $('wikiName').textContent = state.index.name || 'Wiki';
+  updateToolbar();
+  if (READ_ONLY) setStatus('Read-only'); else offerReconnect();
+  route();
+}
+boot();
+</script>
+</body>
+</html>
