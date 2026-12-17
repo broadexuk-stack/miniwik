@@ -1,7 +1,7 @@
 window.WIKI_INDEX = {
-  "format": "drive-wiki",
+  "format": "miniwix",
   "version": 2,
-  "name": "miniwik",
+  "name": "miniwix",
   "pages": {
     "Main Page": {
       "file": "main_page.js",

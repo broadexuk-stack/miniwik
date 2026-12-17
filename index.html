@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Drive Wiki</title>
+<title>miniwix</title>
 <style>
 :root{--fg:#202122;--muted:#54595d;--line:#a2a9b1;--accent:#3366cc;--red:#ba0000;--side:#f6f6f6;--code:#f8f9fa}
 *{box-sizing:border-box}
@@ -748,7 +748,7 @@ function downloadAll() {
 // ----- Folder and wiki management -----
 function newWikiState(name) {
   const now = new Date().toISOString();
-  state.index = { format: 'drive-wiki', version: 2, name, pages: { [DEFAULT_PAGE]: { file: 'main-page.js', modified: now } } };
+  state.index = { format: 'miniwix', version: 2, name, pages: { [DEFAULT_PAGE]: { file: 'main-page.js', modified: now } } };
   state.pages = { [DEFAULT_PAGE]: { title: DEFAULT_PAGE, content: WELCOME, modified: now } };
   state.loading = {};
   state.dirtyPages = new Set([DEFAULT_PAGE]);
@@ -1070,7 +1070,7 @@ document.addEventListener('keydown', e => {
 // and that request must come from a click, so the app shows a Reconnect button.
 function idbOpen() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open('drive-wiki', 1);
+    const req = indexedDB.open('miniwix', 1);
     req.onupgradeneeded = () => req.result.createObjectStore('handles');
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
