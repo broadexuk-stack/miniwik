@@ -69,6 +69,22 @@ textarea{width:100%;height:60vh;font-family:ui-monospace,Menlo,Consolas,monospac
 .edit-btn{font-size:12px;padding:1px 6px;flex:none}
 .nolist aside{display:none}
 @media (max-width:700px){.main{flex-direction:column}aside{width:auto;max-height:35vh}.editor{grid-template-columns:1fr}}
+:root{color-scheme:light dark}
+@media (prefers-color-scheme: dark){
+:root{--fg:#eaecf0;--muted:#a2a9b1;--line:#54595d;--accent:#3366cc;--red:#ff8083;--side:#202122;--code:#27292d}
+body{background:#101418}
+button,.panel,textarea,aside input,.panel input{background:#1b1e22;color:var(--fg)}
+button:hover,#pagelist li:hover,.picklist li:hover{background:#2c3440}
+#pagelist li.active{background:#233566}
+#article a{color:#88a3e8}
+#article a.new{color:var(--red)}
+#article pre,.picklist,.wfile.thumb{border-color:#3a3e43}
+table.wikitable th,.wfile.thumb{background:#27292d}
+table.wikitable [style*="background"]{color:#202122}
+table.wikitable [style*="background"] a{color:#0645ad}
+.notice{background:#3a3210;border-color:#6b5c1a}
+.errbox{background:#3f1d1d;border-color:#7a3b3b}
+}
 </style>
 </head>
 <body>
@@ -542,6 +558,8 @@ async function showPage() {
   h.textContent = t;
   article.appendChild(h);
 
+  if (!has(t) && /^category:/i.test(t)) return showCategory(seq, t.replace(/^category:\s*/i, ''));
+
   if (!has(t)) {
     const p = document.createElement('p');
     p.textContent = 'This page does not exist yet.';
@@ -574,7 +592,43 @@ async function showPage() {
 
   // Edit, rename and delete are in the page list and the editor toolbar.
   if (!READ_ONLY) toolbar.appendChild(btn('History', showHistory));
-  if (r.categories.length) cats.textContent = 'Categories: ' + r.categories.join(', ');
+  if (r.categories.length) {
+    cats.append('Categories: ');
+    r.categories.forEach((c, i) => {
+      const a = document.createElement('a');
+      a.href = '#/' + WikiParser.pageHash('Category:' + c);
+      a.textContent = c;
+      cats.append(...(i ? [', ', a] : [a]));
+    });
+  }
+}
+
+// Lists every page tagged with [[Category:name]]. Built on the fly, so there is no file to maintain.
+async function showCategory(seq, name) {
+  const titles = Object.keys(state.index.pages);
+  const results = await Promise.allSettled(titles.map(t => loadPage(t)));
+  if (seq !== renderSeq) return;
+  const key = name.trim().toLowerCase();
+  const found = titles.filter(t => state.pages[t] &&
+    WikiParser.render(state.pages[t].content).categories.some(c => c.toLowerCase() === key))
+    .sort((a, b) => a.localeCompare(b));
+  const article = $('article');
+  const p = document.createElement('p');
+  p.textContent = found.length
+    ? (found.length === 1 ? '1 page' : found.length + ' pages') + ' in this category:'
+    : 'No pages are in this category.';
+  article.appendChild(p);
+  const ul = document.createElement('ul');
+  for (const t of found) {
+    const li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#/' + WikiParser.pageHash(t);
+    a.textContent = t;
+    li.appendChild(a);
+    ul.appendChild(li);
+  }
+  article.appendChild(ul);
+  const failed = results.filter(x => x.status === 'rejected').length;
+  if (failed) article.appendChild(errorBox(failed + ' page(s) could not be loaded, so they may be missing from this list.'));
 }
 
 async function startEdit() {
