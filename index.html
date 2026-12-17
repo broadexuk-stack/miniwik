@@ -62,6 +62,9 @@ textarea{width:100%;height:60vh;font-family:ui-monospace,Menlo,Consolas,monospac
 .panel.history .picklist{max-height:25vh}
 .panel.history pre{background:var(--code);padding:8px;max-height:35vh;overflow:auto;white-space:pre-wrap;font-size:13px}
 .fmtbar{margin-bottom:8px}
+.panel input[type=checkbox],.panel input[type=radio]{width:auto;margin:0 6px 0 0}
+.panel textarea{height:7em}
+#impLog{max-height:30vh}
 .snip{display:block;color:var(--muted);font-size:12px;white-space:normal}
 #pagelist li{display:flex;align-items:center;gap:6px}
 .lbody{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -93,6 +96,7 @@ table.wikitable [style*="background"] a{color:#0645ad}
   <h1 id="wikiName" title="Click to rename">Wiki</h1>
   <button id="btnFolder">Choose folder…</button>
   <button id="btnSave">Save</button>
+  <button id="btnImport" title="Bring in pages from another MediaWiki site">Import…</button>
   <span id="status">Starting…</span>
 </header>
 <div class="main">
@@ -354,6 +358,193 @@ const WikiParser = (() => {
   return { render, esc, unesc, fileKind, pageHash };
 })();
 // PARSER-END
+// IMPORT-START
+// Converts MediaWiki pages into this wiki's simpler markup. These are pure functions, so they can be tested on their own.
+const WikiImport = (() => {
+  const KEEP_TAGS = new Set(['b', 'i', 'u', 's', 'strike', 'del', 'ins', 'sup', 'sub', 'small', 'big', 'code', 'tt', 'center', 'span', 'div']);
+  const IGNORED_FILE_OPTS = /^(alt|link|class|lang|langtransl|page|upright|border|frameless|top|middle|bottom|text-top|text-bottom|baseline|sub|super)(=|$)/i;
+  const ENTITIES = { nbsp: '\u00a0', amp: '&', quot: '"', apos: "'", mdash: '\u2014', ndash: '\u2013', hellip: '\u2026', copy: '\u00a9',
+    reg: '\u00ae', deg: '\u00b0', times: '\u00d7', laquo: '\u00ab', raquo: '\u00bb', middot: '\u00b7', euro: '\u20ac', pound: '\u00a3',
+    lt: '<nowiki><</nowiki>', gt: '<nowiki>></nowiki>' };
+  const bump = (o, k) => { o[k] = (o[k] || 0) + 1; };
+
+  // Spaces become underscores and characters that file systems dislike are replaced, so the name is safe on a USB key.
+  function fileSafeName(n) {
+    return n.trim().replace(/\s+/g, '_').replace(/[\\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/\.{2,}/g, '.').replace(/^\.+/, '_');
+  }
+
+  // Index of the ]] that closes the [[ at `start`, allowing links inside links (as in picture captions).
+  function findClose(s, start) {
+    let depth = 0;
+    for (let i = start; i < s.length - 1; i++) {
+      if (s[i] === '[' && s[i + 1] === '[') { depth++; i++; }
+      else if (s[i] === ']' && s[i + 1] === ']') { depth--; i++; if (depth === 0) return i - 1; }
+    }
+    return -1;
+  }
+  function splitTop(inner) {
+    const out = []; let depth = 0, cur = '';
+    for (let i = 0; i < inner.length; i++) {
+      const two = inner.substr(i, 2);
+      if (two === '[[') { depth++; cur += two; i++; }
+      else if (two === ']]') { depth--; cur += two; i++; }
+      else if (inner[i] === '|' && depth === 0) { out.push(cur); cur = ''; }
+      else cur += inner[i];
+    }
+    out.push(cur);
+    return out;
+  }
+  function mapLinks(s, fn) {
+    let out = '', i = 0;
+    for (;;) {
+      const a = s.indexOf('[[', i);
+      if (a < 0) { out += s.slice(i); break; }
+      const b = findClose(s, a);
+      if (b < 0) { out += s.slice(i); break; }
+      out += s.slice(i, a) + fn(s.slice(a + 2, b));
+      i = b + 2;
+    }
+    return out;
+  }
+  // A picture caption can hold links, which this wiki's picture markup cannot, so they become plain text.
+  function plainCaption(s) {
+    return mapLinks(s, inner => {
+      const p = splitTop(inner);
+      if (/^(file|image|media|category)\s*:/i.test(p[0].trim())) return '';
+      return p.length > 1 ? p[p.length - 1] : p[0].trim().replace(/^:/, '');
+    }).trim();
+  }
+
+  function fileLink(parts, notes) {
+    const prefix = /^\s*(\w+)/.exec(parts[0])[1].toLowerCase();
+    const name = fileSafeName(parts[0].replace(/^[^:]*:/, ''));
+    notes.files.add(name);
+    if (prefix === 'media') return `[[Media:${name}${parts.length > 1 ? '|' + plainCaption(parts[parts.length - 1]) : ''}]]`;
+    let width = null, align = null, thumb = false, caption = '', m;
+    for (const o of parts.slice(1).map(x => x.trim())) {
+      if ((m = /^(\d+)(?:x\d*)?px$/i.exec(o))) width = m[1];
+      else if (/^x\d+px$/i.test(o) || IGNORED_FILE_OPTS.test(o)) continue;
+      else if (/^(thumb|thumbnail|frame|framed)$/i.test(o)) thumb = true;
+      else if (/^(left|right|center|none)$/i.test(o)) align = o.toLowerCase();
+      else caption = plainCaption(o);
+    }
+    // MediaWiki thumbnails are 220px wide and float right unless told otherwise.
+    if (thumb && !width) width = '220';
+    if (thumb && !align) align = 'right';
+    return '[[File:' + [name, width && width + 'px', thumb && 'thumb', align, caption].filter(Boolean).join('|') + ']]';
+  }
+
+  function convertLink(inner, notes) {
+    const parts = splitTop(inner);
+    let target = parts[0].trim();
+    const label = parts.length > 1 ? parts.slice(1).join('|') : null;
+    if (/^(file|image|media)\s*:/i.test(target)) return fileLink(parts, notes);
+    if (/^category\s*:/i.test(target)) return '[[' + inner + ']]';
+    if (target.startsWith(':')) {
+      target = target.slice(1).trim();
+      if (/^(category|file|image|media)\s*:/i.test(target)) return label !== null ? label : target;
+    }
+    if (target.startsWith('#')) return label !== null ? label : target.slice(1);
+    if (/^special\s*:/i.test(target)) return label !== null ? label : target;
+    const hash = target.indexOf('#');
+    if (hash > 0) return `[[${target.slice(0, hash)}|${label !== null ? label : target}]]`;
+    return label !== null ? `[[${target}|${label}]]` : `[[${target}]]`;
+  }
+
+  function stripTemplates(s, notes) {
+    let out = '', i = 0, depth = 0, start = 0;
+    while (i < s.length) {
+      if (depth === 0 && s.startsWith('{{{', i)) {
+        const j = s.indexOf('}}}', i + 3);
+        if (j < 0) { out += s.slice(i); break; }
+        i = j + 3; continue;
+      }
+      if (s.startsWith('{{', i)) { if (depth === 0) start = i; depth++; i += 2; continue; }
+      if (depth > 0 && s.startsWith('}}', i)) {
+        depth--; i += 2;
+        if (depth === 0) {
+          let name = s.slice(start + 2, i - 2).split('|')[0].split(':')[0].replace(/\s+/g, ' ').trim() || '(unnamed)';
+          name = name.charAt(0).toUpperCase() + name.slice(1);
+          bump(notes.templates, name);
+        }
+        continue;
+      }
+      if (depth === 0) out += s[i];
+      i++;
+    }
+    if (depth > 0) out += s.slice(start); // never closed: keep the text rather than lose it
+    return out;
+  }
+
+  function convert(src) {
+    const notes = { templates: {}, refs: 0, tags: {}, math: 0, files: new Set() };
+    const stash = [];
+    const hold = html => { stash.push(html); return '\u0002' + (stash.length - 1) + '\u0002'; };
+    let s = String(src == null ? '' : src).replace(/\r\n?/g, '\n');
+    // Code and nowiki blocks are set aside untouched.
+    s = s.replace(/<nowiki>([\s\S]*?)<\/nowiki>/gi, m => hold(m));
+    s = s.replace(/<pre\b[^>]*>([\s\S]*?)<\/pre>/gi, (m, c) => hold('<pre>' + c + '</pre>'));
+    s = s.replace(/<(syntaxhighlight|source)\b[^>]*>([\s\S]*?)<\/\1>/gi, (m, t, c) => hold('<pre>' + c + '</pre>'));
+    s = s.replace(/<!--[\s\S]*?-->/g, '');
+    s = s.replace(/<ref\b[^>]*\/>/gi, () => { notes.refs++; return ''; });
+    s = s.replace(/<ref\b[^>]*>[\s\S]*?<\/ref>/gi, () => { notes.refs++; return ''; });
+    s = s.replace(/<references\b[^>]*\/>|<references\b[^>]*>[\s\S]*?<\/references>/gi, '');
+    s = stripTemplates(s, notes);
+    s = s.replace(/__[A-Z]+__/g, '');
+    s = s.replace(/<math\b[^>]*>([\s\S]*?)<\/math>/gi, (m, c) => { notes.math++; return '<code>' + c.trim() + '</code>'; });
+    s = s.replace(/<gallery\b[^>]*>([\s\S]*?)<\/gallery>/gi, (m, body) => '\n\n' + body.split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+      const p = l.split('|');
+      return '[[File:' + p[0].replace(/^(file|image)\s*:/i, '') + '|200px' + (p[1] ? '|' + p[1] : '') + ']]';
+    }).join('\n\n') + '\n\n');
+    s = mapLinks(s, inner => convertLink(inner, notes));
+    s = s.replace(/\[\/\/([^\s\]]+)/g, '[https://$1');
+    // Only a few attribute-free tags are supported; the rest are removed and their text kept.
+    s = s.replace(/<(\/?)([A-Za-z][A-Za-z0-9]*)\b[^>]*?(\/?)>/g, (m, sl, tag, self) => {
+      tag = tag.toLowerCase();
+      if (tag === 'br') return '<br>';
+      if (tag === 'p') return '\n\n';
+      if (KEEP_TAGS.has(tag)) return self ? '' : `<${sl}${tag}>`;
+      if (!sl) bump(notes.tags, tag);
+      return '';
+    });
+    s = s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => {
+      if (e[0] === '#') {
+        const cp = e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+        return cp > 31 && cp < 0x110000 ? String.fromCodePoint(cp) : m;
+      }
+      return Object.prototype.hasOwnProperty.call(ENTITIES, e.toLowerCase()) ? ENTITIES[e.toLowerCase()] : m;
+    });
+    s = s.split('\n').map(l => {
+      let m;
+      if (l[0] === ';' && (m = /^;\s*(.+?)\s*:(?!\/\/)\s*(.*)$/.exec(l))) return `'''${m[1]}''' ${m[2]}`.trimEnd();
+      if (l[0] === ';') return `'''${l.slice(1).trim()}'''`;
+      if (/^:+(?![*#])/.test(l)) return l.replace(/^:+\s*/, '');
+      return l.replace(/[ \t]+$/, '');
+    }).join('\n');
+    s = s.replace(/\u0002(\d+)\u0002/g, (m, n) => stash[n]);
+    s = s.replace(/\n{3,}/g, '\n\n').trim();
+    return { text: s, notes };
+  }
+
+  // Reads a Special:Export file. Several revisions of a page are allowed; the newest one is used.
+  function parseExport(text) {
+    const doc = new DOMParser().parseFromString(text, 'application/xml');
+    if (doc.getElementsByTagName('parsererror').length) throw new Error('That file is not valid XML.');
+    const get = (el, n) => { const x = el.getElementsByTagNameNS('*', n)[0]; return x ? x.textContent : ''; };
+    const out = [];
+    for (const pg of doc.getElementsByTagNameNS('*', 'page')) {
+      const revs = pg.getElementsByTagNameNS('*', 'revision');
+      if (!revs.length) continue;
+      const rev = revs[revs.length - 1];
+      out.push({ title: get(pg, 'title').trim(), ns: parseInt(get(pg, 'ns') || '0', 10), text: get(rev, 'text'), modified: get(rev, 'timestamp') });
+    }
+    if (!out.length) throw new Error('No pages found in that file. Is it a MediaWiki export from Special:Export?');
+    return out;
+  }
+
+  return { convert, parseExport, fileSafeName };
+})();
+// IMPORT-END
 // ---------- App ----------
 // Each page file in pages/ calls WikiDefine(...) when the browser loads it.
 window.WikiDefine = function (p) {
@@ -403,6 +594,7 @@ function updateToolbar() {
   $('btnSave').hidden = READ_ONLY || auto;
   $('btnNewPage').hidden = READ_ONLY;
   $('btnDeleted').hidden = READ_ONLY;
+  $('btnImport').hidden = READ_ONLY;
 }
 function markDirty() { state.indexDirty = true; setStatus('Unsaved changes'); scheduleAutosave(); }
 function btn(label, fn, cls) {
@@ -1279,11 +1471,231 @@ async function editPage(t) {
   renderList();
 }
 
+// ----- Import from MediaWiki -----
+const IMPORT_NAMESPACES = new Set([0, 4, 12]); // ordinary pages, project pages and help pages
+const PIC_MAX_WIDTH = 1200;
+
+async function apiGet(api, params) {
+  const host = new URL(api).host;
+  const url = api + (api.includes('?') ? '&' : '?') + new URLSearchParams({ format: 'json', formatversion: '2', origin: '*', ...params });
+  let res;
+  try { res = await fetch(url); } catch (e) {
+    throw new Error(`Could not read from ${host}. It may be offline, or may not allow other pages to read it. Use Special:Export and the file option instead.`);
+  }
+  if (!res.ok) throw new Error(`${host} answered with error ${res.status}.`);
+  let j;
+  try { j = await res.json(); } catch (e) { throw new Error(`${host} did not answer like a MediaWiki site.`); }
+  if (j.error) throw new Error(j.error.info || j.error.code);
+  return j;
+}
+
+function parseAddress(addr) {
+  try { return new URL(/^https?:\/\//i.test(addr) ? addr : 'https://' + addr); } catch (e) { throw new Error('That wiki address is not valid.'); }
+}
+
+// Finds api.php from any address on the wiki, trying the usual places.
+async function findApi(addr) {
+  const u = parseAddress(addr);
+  const cands = /api\.php$/i.test(u.pathname) ? [u.origin + u.pathname]
+    : ['/w/api.php', '/api.php', '/mediawiki/api.php'].map(p => u.origin + p);
+  let last = null;
+  for (const c of cands) {
+    try { const j = await apiGet(c, { action: 'query', meta: 'siteinfo' }); if (j.query && j.query.general) return c; }
+    catch (e) { last = e; }
+  }
+  throw new Error(`Could not use ${u.host}: ${last ? last.message : 'no MediaWiki API found.'}`);
+}
+
+function titleFromAddress(addr) {
+  try {
+    const u = parseAddress(addr);
+    const m = /\/wiki\/(.+)$/.exec(u.pathname);
+    if (m) return decodeURIComponent(m[1]).replace(/_/g, ' ');
+    return (u.searchParams.get('title') || '').replace(/_/g, ' ');
+  } catch (e) { return ''; }
+}
+
+async function fetchWikiPages(api, titles) {
+  const pages = [], missing = [];
+  for (let i = 0; i < titles.length; i += 20) {
+    const j = await apiGet(api, { action: 'query', prop: 'revisions', rvprop: 'content|timestamp', rvslots: 'main', titles: titles.slice(i, i + 20).join('|') });
+    for (const p of (j.query && j.query.pages) || []) {
+      const rev = p.revisions && p.revisions[0];
+      if (p.missing || p.invalid || !rev) { missing.push(p.title || '?'); continue; }
+      pages.push({ title: p.title, ns: p.ns, text: rev.slots.main.content, modified: rev.timestamp });
+    }
+  }
+  return { pages, missing };
+}
+
+async function categoryTitles(api, cat) {
+  const titles = [];
+  let cont = {};
+  do {
+    const j = await apiGet(api, { action: 'query', list: 'categorymembers', cmtitle: 'Category:' + cat.replace(/^category:/i, '').trim(), cmlimit: '500', cmnamespace: '0', ...cont });
+    titles.push(...j.query.categorymembers.map(m => m.title));
+    cont = j.continue || null;
+  } while (cont && titles.length < 1000);
+  return titles;
+}
+
+// Downloads pictures into files/. Big photos are fetched at a reduced size, and existing files are never overwritten.
+async function fetchPictures(api, names, say) {
+  const filesDir = await state.dirHandle.getDirectoryHandle('files', { create: true });
+  const have = new Set();
+  for await (const [n] of filesDir.entries()) have.add(n);
+  const todo = names.filter(n => !have.has(n));
+  if (names.length > todo.length) say(`${names.length - todo.length} picture(s) were already in the files folder and were left alone.`);
+  const cap = n => n.charAt(0).toUpperCase() + n.slice(1);
+  let done = 0;
+  const failed = [];
+  for (let i = 0; i < todo.length; i += 25) {
+    const batch = todo.slice(i, i + 25);
+    const urls = {};
+    try {
+      const j = await apiGet(api, { action: 'query', prop: 'imageinfo', iiprop: 'url|size', iiurlwidth: String(PIC_MAX_WIDTH), titles: batch.map(n => 'File:' + n.replace(/_/g, ' ')).join('|') });
+      for (const p of (j.query && j.query.pages) || []) {
+        const info = p.imageinfo && p.imageinfo[0];
+        if (!info) continue;
+        const reduce = /\.(jpe?g|png|webp)$/i.test(p.title) && info.thumburl && info.width > PIC_MAX_WIDTH;
+        urls[p.title.replace(/^[^:]*:/, '').replace(/ /g, '_')] = reduce ? info.thumburl : info.url;
+      }
+    } catch (e) { failed.push(...batch); continue; }
+    for (const n of batch) {
+      const url = urls[cap(n)];
+      if (!url) { failed.push(n); continue; }
+      try {
+        const r = await fetch(url);
+        if (!r.ok) throw new Error(String(r.status));
+        const blob = await r.blob();
+        if (blob.size > 30e6) throw new Error('too large');
+        await writeHandle(filesDir, n, blob);
+        done++;
+      } catch (e) { failed.push(n); }
+    }
+  }
+  say(`Pictures: ${done} downloaded${failed.length ? `, ${failed.length} could not be fetched (${failed.slice(0, 10).join(', ')}${failed.length > 10 ? ', and more' : ''}). Add those to the files folder yourself` : ''}.`);
+}
+
+async function runImport(o, say) {
+  let pages = [], api = null;
+  if (o.mode === 'file') {
+    if (!o.file) throw new Error('Choose an export file first.');
+    const all = WikiImport.parseExport(await o.file.text());
+    pages = all.filter(p => IMPORT_NAMESPACES.has(p.ns));
+    if (all.length > pages.length) say(`Left out ${all.length - pages.length} page(s) from other namespaces (templates, talk pages, files and so on).`);
+    if (o.picSite) api = await findApi(o.picSite);
+  } else {
+    if (!o.addr) throw new Error('Enter the wiki address first.');
+    api = await findApi(o.addr);
+    let titles = o.titles.split('\n').map(t => t.trim()).filter(Boolean);
+    if (o.category) {
+      const members = await categoryTitles(api, o.category);
+      say(`Category "${o.category}" has ${members.length} page(s).`);
+      titles.push(...members);
+    }
+    if (!titles.length) { const t = titleFromAddress(o.addr); if (t) titles = [t]; }
+    if (!titles.length) throw new Error('Enter at least one page title, or a category.');
+    titles = [...new Set(titles)];
+    if (titles.length > 100 && !confirm(`Import ${titles.length} pages?`)) throw new Error('Cancelled.');
+    const got = await fetchWikiPages(api, titles);
+    pages = got.pages;
+    if (got.missing.length) say('Not found on that wiki: ' + got.missing.join(', '));
+  }
+  if (!pages.length) throw new Error('There was nothing to import.');
+
+  const now = new Date().toISOString();
+  const totals = { templates: {}, refs: 0, tags: {}, math: 0 };
+  const files = new Set(), added = [], replaced = [], skipped = [];
+  const merge = (to, from) => { for (const k in from) to[k] = (to[k] || 0) + from[k]; };
+  for (const p of new Map(pages.map(x => [x.title.trim(), x])).values()) {
+    const title = p.title.trim();
+    if (!title || /[#<>\[\]{}|]/.test(title)) { skipped.push((title || '(no title)') + ' (not a usable title)'); continue; }
+    const exists = has(title);
+    if (exists && !o.replace) { skipped.push(title + ' (already exists)'); continue; }
+    if (exists) { try { await loadPage(title); } catch (e) { skipped.push(title + ' (could not read the existing page)'); continue; } }
+    const r = WikiImport.convert(p.text);
+    merge(totals.templates, r.notes.templates); merge(totals.tags, r.notes.tags);
+    totals.refs += r.notes.refs; totals.math += r.notes.math;
+    r.notes.files.forEach(f => files.add(f));
+    state.index.pages[title] = exists ? { ...state.index.pages[title], modified: now } : { file: newFileName(title), modified: now };
+    state.pages[title] = { title, content: r.text, modified: now };
+    state.dirtyPages.add(title);
+    (exists ? replaced : added).push(title);
+  }
+  if (added.length || replaced.length) { markDirty(); renderList(); if (!state.editing) showPage(); }
+  say(`Imported ${added.length} new page(s)` + (replaced.length ? `, replaced ${replaced.length}` : '') + '.');
+  if (skipped.length) say('Skipped: ' + skipped.join('; '));
+
+  const tpl = Object.entries(totals.templates).sort((a, b) => b[1] - a[1]);
+  if (tpl.length) say(`Removed ${tpl.reduce((n, x) => n + x[1], 0)} template(s), which this wiki cannot show, so things like infoboxes are missing. Most common: ` +
+    tpl.slice(0, 8).map(([n, c]) => `${n} x${c}`).join(', ') + '.');
+  if (totals.refs) say(`Removed ${totals.refs} reference note(s).`);
+  const tags = Object.entries(totals.tags);
+  if (tags.length) say('Removed unsupported tags (the text inside was kept): ' + tags.map(([n, c]) => `${n} x${c}`).join(', ') + '.');
+  if (totals.math) say(`${totals.math} formula(s) are shown as plain code.`);
+
+  const names = [...files].sort();
+  if (names.length) {
+    const why = !o.pics ? 'downloading was switched off' : !api ? 'no wiki address was given' : !state.dirHandle ? 'no folder is connected yet' : '';
+    if (!why) await fetchPictures(api, names, say);
+    else say(`${names.length} picture(s) are used but were not downloaded (${why}). Put these in the files folder: ` +
+      names.slice(0, 15).join(', ') + (names.length > 15 ? `, and ${names.length - 15} more` : '') + '.');
+  }
+}
+
+function showImport() {
+  if (READ_ONLY) return;
+  const { body } = historyPanel('Import from MediaWiki');
+  body.innerHTML = `
+    <div class="fmtbar">
+      <label><input type="radio" name="imode" value="file" checked>From an export file</label>
+      <label style="margin-left:14px"><input type="radio" name="imode" value="web">From a wiki address</label>
+    </div>
+    <div data-mode="file">
+      <p>On the other wiki, open <b>Special:Export</b>, list the pages (or add a whole category), tick <i>Include only the current revision</i> and <i>Save as file</i>, then click Export. Choose the .xml file here. This works in any browser.</p>
+      <input type="file" id="impFile" accept=".xml,text/xml,application/xml">
+      <p>To bring the pictures too, give the wiki's address (optional):</p>
+      <input type="text" id="impPicSite" placeholder="https://example.org">
+    </div>
+    <div data-mode="web" hidden>
+      <p>The address of the wiki, or of any page on it:</p>
+      <input type="text" id="impAddr" placeholder="https://example.org/wiki/Some_page">
+      <p>Page titles to import, one per line:</p>
+      <textarea id="impTitles"></textarea>
+      <p>Or every page in a category:</p>
+      <input type="text" id="impCat" placeholder="Category name">
+    </div>
+    <p><label><input type="checkbox" id="impReplace">Replace pages that already exist (the old version stays in History)</label><br>
+    <label><input type="checkbox" id="impPics" checked>Download pictures (large ones are reduced to ${PIC_MAX_WIDTH}px wide)</label></p>
+    <div id="impButtons"></div>
+    <pre id="impLog" hidden></pre>`;
+  const q = s => body.querySelector(s);
+  const mode = () => body.querySelector('input[name=imode]:checked').value;
+  body.querySelectorAll('input[name=imode]').forEach(r => r.onchange = () =>
+    body.querySelectorAll('[data-mode]').forEach(d => { d.hidden = d.dataset.mode !== mode(); }));
+  const log = q('#impLog');
+  const say = line => { log.hidden = false; log.textContent += line + '\n'; log.scrollTop = log.scrollHeight; };
+  const go = btn('Import', async () => {
+    go.disabled = true;
+    log.textContent = '';
+    try {
+      await runImport({
+        mode: mode(), file: q('#impFile').files[0], picSite: q('#impPicSite').value.trim(), addr: q('#impAddr').value.trim(),
+        titles: q('#impTitles').value, category: q('#impCat').value.trim(), replace: q('#impReplace').checked, pics: q('#impPics').checked
+      }, say);
+    } catch (e) { say('Stopped: ' + e.message); }
+    go.disabled = false;
+  }, 'primary');
+  q('#impButtons').appendChild(go);
+}
+
 // ----- Wiring -----
 $('btnFolder').onclick = chooseFolder;
 $('btnSave').onclick = () => saveAll(false);
 $('btnNewPage').onclick = newPage;
 $('btnDeleted').onclick = showDeleted;
+$('btnImport').onclick = showImport;
 $('btnSidebar').onclick = () => {
   const hidden = document.body.classList.toggle('nolist');
   $('btnSidebar').textContent = hidden ? 'Show list' : 'Hide list';
