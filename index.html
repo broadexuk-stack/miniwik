@@ -58,6 +58,9 @@ textarea{width:100%;height:60vh;font-family:ui-monospace,Menlo,Consolas,monospac
 .picklist{list-style:none;margin:0 0 8px;padding:0;max-height:40vh;overflow:auto;border:1px solid #eaecf0}
 .picklist li{padding:4px 8px;cursor:pointer}
 .picklist li:hover{background:#e8eef7}
+.panel.history{width:min(720px,92vw)}
+.panel.history .picklist{max-height:25vh}
+.panel.history pre{background:var(--code);padding:8px;max-height:35vh;overflow:auto;white-space:pre-wrap;font-size:13px}
 .fmtbar{margin-bottom:8px}
 .snip{display:block;color:var(--muted);font-size:12px;white-space:normal}
 #pagelist li{display:flex;align-items:center;gap:6px}
@@ -80,7 +83,7 @@ textarea{width:100%;height:60vh;font-family:ui-monospace,Menlo,Consolas,monospac
   <aside>
     <input id="search" type="search" placeholder="Search all pages…">
     <ul id="pagelist"></ul>
-    <div style="padding:8px"><button id="btnNewPage" style="width:100%">+ New page</button></div>
+    <div style="padding:8px"><button id="btnNewPage" style="width:100%">+ New page</button><button id="btnDeleted" style="width:100%;margin-top:6px">Deleted pages</button></div>
   </aside>
   <section>
     <div id="toolbar" class="toolbar"></div>
@@ -383,6 +386,7 @@ function updateToolbar() {
   $('btnFolder').hidden = READ_ONLY || auto;
   $('btnSave').hidden = READ_ONLY || auto;
   $('btnNewPage').hidden = READ_ONLY;
+  $('btnDeleted').hidden = READ_ONLY;
 }
 function markDirty() { state.indexDirty = true; setStatus('Unsaved changes'); scheduleAutosave(); }
 function btn(label, fn, cls) {
@@ -569,6 +573,7 @@ async function showPage() {
   article.appendChild(body);
 
   // Edit, rename and delete are in the page list and the editor toolbar.
+  if (!READ_ONLY) toolbar.appendChild(btn('History', showHistory));
   if (r.categories.length) cats.textContent = 'Categories: ' + r.categories.join(', ');
 }
 
@@ -596,6 +601,7 @@ function showEditor(seq) {
     btn('Save page', () => savePage(document.querySelector('#article textarea').value), 'primary'),
     btn('Cancel', () => { if (state.editDirty && !confirm('Discard unsaved edits to this page?')) return; state.editing = false; state.editDirty = false; showPage(); }),
     btn('Rename', renamePage),
+    ...(has(t) ? [btn('History', showHistory)] : []),
     ...(state.current === DEFAULT_PAGE ? [] : [btn('Delete page', deletePage)])
   );
 
@@ -704,6 +710,119 @@ async function findConflicts(pagesDir, resDir) {
   return out;
 }
 
+// ----- History -----
+// Before a page file is overwritten or deleted, the version on disk is copied to history/<file name>/.
+const HISTORY_KEEP = 10;
+
+async function historyNames(dir) {
+  const names = [];
+  for await (const [name, h] of dir.entries()) if (h.kind === 'file' && /^\d{4}-.*\.js$/.test(name)) names.push(name);
+  return names.sort().reverse(); // newest first
+}
+
+async function keepVersion(pagesDir, file, next) {
+  const text = await readText(pagesDir, file);
+  if (text === null) return;
+  try { if (next && pageSig(parsePageText(text)) === pageSig(next)) return; } catch (e) {}
+  const dir = await (await state.dirHandle.getDirectoryHandle('history', { create: true })).getDirectoryHandle(file, { create: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  let name = stamp + '.js';
+  for (let n = 1; (await readText(dir, name)) !== null; n++) name = `${stamp}_${String(n).padStart(3, '0')}.js`;
+  await writeHandle(dir, name, text);
+  for (const old of (await historyNames(dir)).slice(HISTORY_KEEP)) await dir.removeEntry(old);
+}
+
+async function readVersions(file) {
+  let dir;
+  try { dir = await (await state.dirHandle.getDirectoryHandle('history')).getDirectoryHandle(file); }
+  catch (e) { if (e.name === 'NotFoundError') return []; throw e; }
+  const out = [];
+  for (const name of await historyNames(dir)) {
+    try { out.push(parsePageText(await readText(dir, name))); } catch (e) {}
+  }
+  return out;
+}
+
+function historyPanel(title) {
+  const overlay = document.createElement('div');
+  overlay.className = 'overlay';
+  const panel = document.createElement('div');
+  panel.className = 'panel history';
+  const h = document.createElement('h3');
+  h.textContent = title;
+  const body = document.createElement('div');
+  panel.append(h, body, btn('Close', () => overlay.remove()));
+  overlay.onclick = e => { if (e.target === overlay) overlay.remove(); };
+  overlay.appendChild(panel);
+  document.body.appendChild(overlay);
+  return { body, close: () => overlay.remove() };
+}
+
+function when(v) { return v.modified ? new Date(v.modified).toLocaleString() : 'Unknown date'; }
+
+async function showHistory() {
+  const t = state.current;
+  if (!state.dirHandle) { alert('Page history needs a connected folder (Chrome or Edge).'); return; }
+  if (isDirty()) { await saveAll(false); if (isDirty()) return; }
+  const versions = has(t) ? await readVersions(state.index.pages[t].file) : [];
+  const { body, close } = historyPanel('History: ' + t);
+  if (!versions.length) { body.textContent = 'No earlier versions yet. One is kept each time a change to this page is saved.'; return; }
+  const ul = document.createElement('ul');
+  ul.className = 'picklist';
+  const pv = document.createElement('pre');
+  pv.textContent = 'Pick a version to see it.';
+  const restore = btn('Restore this version', null, 'primary');
+  restore.hidden = true;
+  for (const v of versions) {
+    const li = document.createElement('li');
+    li.textContent = when(v);
+    li.onclick = () => {
+      pv.textContent = v.content;
+      restore.hidden = false;
+      restore.onclick = () => {
+        if (state.editing && state.editDirty && !confirm('Restoring will discard your unsaved edits to this page. Continue?')) return;
+        close();
+        savePage(v.content);
+      };
+    };
+    ul.appendChild(li);
+  }
+  body.append(ul, pv, restore);
+}
+
+async function showDeleted() {
+  if (!state.dirHandle) { alert('Restoring deleted pages needs a connected folder (Chrome or Edge).'); return; }
+  if (isDirty()) { await saveAll(false); if (isDirty()) return; }
+  const live = new Set(Object.values(state.index.pages).map(p => p.file));
+  const found = [];
+  try {
+    for await (const [file, h] of (await state.dirHandle.getDirectoryHandle('history')).entries()) {
+      if (h.kind !== 'directory' || live.has(file)) continue;
+      const v = (await readVersions(file))[0];
+      if (v) found.push({ file, v });
+    }
+  } catch (e) { if (e.name !== 'NotFoundError') { alert(e.message); return; } }
+  const { body, close } = historyPanel('Deleted pages');
+  if (!found.length) { body.textContent = 'No deleted pages to restore.'; return; }
+  const ul = document.createElement('ul');
+  ul.className = 'picklist';
+  for (const { file, v } of found) {
+    const li = document.createElement('li');
+    li.append(v.title + ' ', btn('Restore', () => {
+      if (has(v.title)) { alert(`A page called "${v.title}" already exists. Rename it first.`); return; }
+      if (state.editing && state.editDirty && !confirm('Discard unsaved edits to this page?')) return;
+      close();
+      state.index.pages[v.title] = { file, modified: '' };
+      delete state.disk[file];
+      state.current = v.title;
+      savePage(v.content);
+      go(v.title);
+    }));
+    ul.appendChild(li);
+  }
+  body.appendChild(ul);
+}
+
 async function doSaveAll(quiet) {
   if (READ_ONLY) return;
   if (!isDirty()) { setStatus('Nothing to save'); return; }
@@ -719,11 +838,13 @@ async function doSaveAll(quiet) {
     }
     // Deletions first, so a new page can safely reuse a deleted file name.
     for (const f of state.deletedFiles) {
+      await keepVersion(pagesDir, f, null);
       try { await pagesDir.removeEntry(f); } catch (e) { if (e.name !== 'NotFoundError') throw e; }
       delete state.disk[f];
     }
     for (const t of state.dirtyPages) {
       const f = state.index.pages[t].file;
+      await keepVersion(pagesDir, f, state.pages[t]);
       await writeHandle(pagesDir, f, pageFileText(state.pages[t]));
       state.disk[f] = pageSig(state.pages[t]);
     }
@@ -1108,6 +1229,7 @@ async function editPage(t) {
 $('btnFolder').onclick = chooseFolder;
 $('btnSave').onclick = () => saveAll(false);
 $('btnNewPage').onclick = newPage;
+$('btnDeleted').onclick = showDeleted;
 $('btnSidebar').onclick = () => {
   const hidden = document.body.classList.toggle('nolist');
   $('btnSidebar').textContent = hidden ? 'Show list' : 'Hide list';
