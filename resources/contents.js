@@ -1,7 +1,7 @@
 window.WIKI_INDEX = {
-  "format": "miniwix",
+  "format": "miniwik",
   "version": 2,
-  "name": "miniwix",
+  "name": "miniwik",
   "pages": {
     "Main Page": {
       "file": "main_page.js",
