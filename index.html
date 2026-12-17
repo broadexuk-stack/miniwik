@@ -340,6 +340,7 @@ const WikiParser = (() => {
 window.WikiDefine = function (p) {
   if (p && typeof p.title === 'string' && typeof p.content === 'string') {
     state.pages[p.title] = { title: p.title, content: p.content, modified: p.modified || '' };
+    if (has(p.title)) state.disk[state.index.pages[p.title].file] = pageSig(p);
   }
 };
 
@@ -361,12 +362,16 @@ const state = {
   dirtyPages: new Set(),    // titles whose page file needs writing
   deletedFiles: new Set(),  // file names to remove from pages/
   indexDirty: false,        // contents.js needs writing
+  disk: {},                 // file name -> page as last read from or written to disk, to spot outside changes
+  diskIndex: null,          // the same for contents.js
   dirHandle: null,          // folder handle (Chromium only) used for reading and saving
   current: DEFAULT_PAGE,
   editing: false,
   editDirty: false
 };
 let renderSeq = 0;
+const pageSig = p => JSON.stringify([p.title, p.content]);
+const indexSig = i => JSON.stringify([i.name, i.pages]);
 
 const has = t => !!state.index && Object.prototype.hasOwnProperty.call(state.index.pages, t);
 const isDirty = () => state.indexDirty || state.dirtyPages.size > 0 || state.deletedFiles.size > 0;
@@ -431,6 +436,7 @@ async function loadViaHandle(title, file) {
   const p = parsePageText(await (await fh.getFile()).text());
   if (p.title !== title) throw new Error(`pages/${file} holds "${p.title}", not "${title}"`);
   state.pages[title] = p;
+  state.disk[file] = pageSig(p);
   return p;
 }
 
@@ -588,7 +594,7 @@ function showEditor(seq) {
 
   toolbar.append(
     btn('Save page', () => savePage(document.querySelector('#article textarea').value), 'primary'),
-    btn('Cancel', () => { state.editing = false; state.editDirty = false; showPage(); }),
+    btn('Cancel', () => { if (state.editDirty && !confirm('Discard unsaved edits to this page?')) return; state.editing = false; state.editDirty = false; showPage(); }),
     btn('Rename', renamePage),
     ...(state.current === DEFAULT_PAGE ? [] : [btn('Delete page', deletePage)])
   );
@@ -670,21 +676,62 @@ async function writeHandle(dirH, name, text) {
   await w.close();
 }
 
+async function readText(dirH, name) {
+  try { return await (await (await dirH.getFileHandle(name)).getFile()).text(); }
+  catch (e) { if (e.name === 'NotFoundError') return null; throw e; }
+}
+
+// Files we are about to write or delete that no longer match what this tab last saw.
+async function findConflicts(pagesDir, resDir) {
+  const out = [];
+  const check = async (dirH, name, label, known, ours, sig, parse) => {
+    const text = await readText(dirH, name);
+    if (text === null) { if (known != null && ours !== null) out.push(label + ' (deleted)'); return; }
+    let now = null;
+    try { now = sig(parse(text)); } catch (e) {}
+    if (now === null || (now !== known && now !== ours)) out.push(label);
+  };
+  const writing = new Set();
+  for (const t of state.dirtyPages) {
+    const f = state.index.pages[t].file;
+    writing.add(f);
+    await check(pagesDir, f, 'pages/' + f, state.disk[f], pageSig(state.pages[t]), pageSig, parsePageText);
+  }
+  for (const f of state.deletedFiles) {
+    if (!writing.has(f)) await check(pagesDir, f, 'pages/' + f, state.disk[f], null, pageSig, parsePageText);
+  }
+  if (state.indexDirty) await check(resDir, 'contents.js', 'resources/contents.js', state.diskIndex, indexSig(state.index), indexSig, parseIndexText);
+  return out;
+}
+
 async function doSaveAll(quiet) {
   if (READ_ONLY) return;
   if (!isDirty()) { setStatus('Nothing to save'); return; }
   if (!state.dirHandle) return downloadAll();
   try {
     const pagesDir = await state.dirHandle.getDirectoryHandle('pages', { create: true });
+    const resDir = await state.dirHandle.getDirectoryHandle('resources', { create: true });
+    const conflicts = await findConflicts(pagesDir, resDir);
+    if (conflicts.length && !confirm('These files have changed on disk since you opened them (another tab, or a git pull?):\n\n  ' +
+        conflicts.join('\n  ') + '\n\nOK = overwrite them with your version.\nCancel = save nothing, so you can copy your text out and reload.')) {
+      setStatus('Not saved – files changed on disk. Copy your text, then reload.');
+      return;
+    }
     // Deletions first, so a new page can safely reuse a deleted file name.
     for (const f of state.deletedFiles) {
       try { await pagesDir.removeEntry(f); } catch (e) { if (e.name !== 'NotFoundError') throw e; }
+      delete state.disk[f];
     }
     for (const t of state.dirtyPages) {
-      await writeHandle(pagesDir, state.index.pages[t].file, pageFileText(state.pages[t]));
+      const f = state.index.pages[t].file;
+      await writeHandle(pagesDir, f, pageFileText(state.pages[t]));
+      state.disk[f] = pageSig(state.pages[t]);
     }
     // Index is written last, so it never points at a file that doesn't exist yet.
-    if (state.indexDirty) await writeHandle(await state.dirHandle.getDirectoryHandle('resources', { create: true }), 'contents.js', indexFileText());
+    if (state.indexDirty) {
+      await writeHandle(resDir, 'contents.js', indexFileText());
+      state.diskIndex = indexSig(state.index);
+    }
     state.deletedFiles.clear();
     state.dirtyPages.clear();
     state.indexDirty = false;
@@ -754,6 +801,8 @@ function newWikiState(name) {
   state.dirtyPages = new Set([DEFAULT_PAGE]);
   state.deletedFiles = new Set();
   state.indexDirty = true;
+  state.disk = {};
+  state.diskIndex = null;
   state.dirHandle = null;
 }
 
@@ -776,6 +825,8 @@ async function chooseFolder() {
     let idx;
     try { idx = parseIndexText(indexText); } catch (e) { alert('contents.js in that folder could not be read: ' + e.message); return; }
     state.index = idx;
+    state.disk = {};
+    state.diskIndex = indexSig(idx);
     state.pages = {};
     state.loading = {};
     state.dirtyPages.clear();
@@ -795,6 +846,8 @@ async function chooseFolder() {
     try {
       await Promise.all(Object.keys(state.index.pages).map(t => loadPage(t)));
     } catch (e) { alert('Could not load every page first: ' + e.message); return; }
+    state.disk = {};
+    state.diskIndex = null;
     state.dirHandle = dir;
     updateToolbar();
     rememberFolder(dir);
@@ -983,6 +1036,13 @@ function linkPattern(title) {
   return new RegExp('\\[\\[\\s*' + body + '\\s*(\\|[^\\]]*)?\\]\\]', 'g');
 }
 
+// Rewrites links outside <nowiki>, <pre> and space-indented lines, so code examples are left alone.
+function replaceLinks(content, pattern, nt) {
+  return content.split(/(<nowiki>[\s\S]*?<\/nowiki>|<pre>[\s\S]*?<\/pre>|^ .*$)/gim)
+    .map((part, i) => i % 2 ? part : part.replace(pattern, (m, pipe) => `[[${nt}${pipe || ''}]]`))
+    .join('');
+}
+
 async function renamePage() {
   if (READ_ONLY) return;
   const old = state.current;
@@ -1005,7 +1065,7 @@ async function renamePage() {
   let updated = 0;
   for (const t of Object.keys(state.index.pages)) {
     const pg = state.pages[t];
-    const next = pg.content.replace(pattern, (m, pipe) => pipe ? `[[${nt}${pipe}` : `[[${nt}|${old}]]`);
+    const next = replaceLinks(pg.content, pattern, nt);
     if (next === pg.content) continue;
     state.pages[t] = { ...pg, content: next, modified: now };
     state.index.pages[t].modified = now;
@@ -1135,6 +1195,7 @@ async function offerReconnect() {
 function boot() {
   if (window.WIKI_INDEX && typeof window.WIKI_INDEX.pages === 'object') {
     state.index = window.WIKI_INDEX;
+    state.diskIndex = indexSig(state.index);
     setStatus('Loaded ' + (state.index.name || 'wiki'));
   } else {
     newWikiState('My Wiki');
