@@ -37,6 +37,12 @@ table.wikitable td,table.wikitable th{border:1px solid var(--line);padding:4px 8
 table.wikitable th{background:#eaecf0}
 hr{border:0;border-top:1px solid var(--line)}
 .catlinks{margin-top:2em;border-top:1px solid var(--line);padding-top:8px;color:var(--muted);font-size:14px}
+.toc{display:table;max-width:100%;margin:1em 0;padding:8px 14px;background:var(--code);border:1px solid var(--line);font-size:14px}
+.toctitle{font-weight:bold}
+.toc ol{list-style:none;counter-reset:toc;margin:0;padding:0}
+.toc ol ol{padding-left:1.5em}
+.toc li{counter-increment:toc}
+.toc li::before{content:counters(toc,".") " ";color:var(--muted)}
 .toolbar{display:flex;gap:8px;margin-bottom:10px;align-items:center;flex-wrap:wrap}
 .notice{background:#fff8e0;border:1px solid #e8d48b;padding:6px 10px;margin-bottom:10px;border-radius:3px}
 .errbox{background:#fdecec;border:1px solid #e6a5a5;padding:6px 10px;margin-bottom:10px;border-radius:3px;color:var(--red)}
@@ -206,10 +212,39 @@ const WikiParser = (() => {
     return s;
   }
 
+  // Gives a heading its id and records it for the contents box. content is finished HTML from inline().
+  function heading(level, content, ctx) {
+    const text = unesc(content.replace(/\u0001(\d+)\u0001/g, (_, n) => ctx.stash[n]).replace(/<[^>]*>/g, ''))
+      .replace(/\s+/g, ' ').trim();
+    const base = 'h-' + text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '_').replace(/^_|_$/g, '');
+    let id = base;
+    for (let n = 2; ctx.headings.some(h => h.id === id); n++) id = base + '_' + n;
+    ctx.headings.push({ level, id, text });
+    return `<h${level} id="${id}">${content}</h${level}>`;
+  }
+
+  // Contents box. Numbers come from the CSS. A skipped level (== to ====) nests only one step deeper.
+  function tocBox(headings) {
+    let html = '';
+    const open = []; // heading level of each open list
+    for (const h of headings) {
+      if (!open.length || h.level > open[open.length - 1]) {
+        html += '<ol><li>';
+        open.push(h.level);
+      } else {
+        while (open.length > 1 && open[open.length - 2] >= h.level) { html += '</li></ol>'; open.pop(); }
+        html += '</li><li>';
+        open[open.length - 1] = h.level;
+      }
+      html += `<a class="toclink" href="#${h.id}">${esc(h.text)}</a>`;
+    }
+    return '<div class="toc"><div class="toctitle">Contents</div>' + html + '</li></ol>'.repeat(open.length) + '</div>';
+  }
+
   // Table attributes such as style="..." and class="...". Only a small safe set is allowed.
   function safeAttrs(s) {
     let out = '';
-    const re = /(style|class|colspan|rowspan|align)\s*=\s*&quot;([^&<>]*?)&quot;/gi;
+    const re = /(style|class|colspan|rowspan|align)\s*=\s*&quot;([^&<>\u0001]*?)&quot;/gi;
     let m;
     while ((m = re.exec(s))) {
       if (/url\(|expression|javascript/i.test(m[2])) continue;
@@ -220,7 +255,7 @@ const WikiParser = (() => {
 
   function render(src, opts) {
     opts = opts || {};
-    const ctx = { stash: [], blocks: new Set(), categories: [], ext: 0, exists: opts.exists || null, redirect: null };
+    const ctx = { stash: [], blocks: new Set(), categories: [], ext: 0, exists: opts.exists || null, redirect: null, headings: [] };
     // Stash raw blocks so their contents are never parsed as markup.
     const put = (html, block) => {
       ctx.stash.push(html);
@@ -248,6 +283,14 @@ const WikiParser = (() => {
       return `<${tag}${attrs}>${inline(content, ctx)}</${tag}>`;
     };
 
+    // __TOC__ leaves a placeholder for the contents box, which is built once every heading is known.
+    let tocSlot = null, noToc = false, firstHeading = -1;
+    const tocWords = line => line.replace(/__(NO)?TOC__/g, (_, no) => {
+      if (no) { noToc = true; return ''; }
+      if (tocSlot) return '';
+      return tocSlot = put('', true);
+    });
+
     const flushPara = () => {
       if (para.length) { out.push('<p>' + inline(para.join(' '), ctx) + '</p>'); para = []; }
     };
@@ -274,7 +317,13 @@ const WikiParser = (() => {
       out.push(inline(content, ctx));
     };
 
-    for (const raw of lines) {
+    for (const line of lines) {
+      let raw = line;
+      // Preformatted lines are left alone; a line holding only __NOTOC__ disappears.
+      if (line.includes('TOC__') && (inTable || !line.startsWith(' '))) {
+        raw = tocWords(line).trim();
+        if (!raw) continue;
+      }
       const trimmed = raw.trim();
 
       // Table body
@@ -329,7 +378,8 @@ const WikiParser = (() => {
       if (h) {
         flushPara(); closeList();
         const lvl = h[1].length;
-        out.push(`<h${lvl}>${inline(h[2].trim(), ctx)}</h${lvl}>`);
+        if (firstHeading < 0) firstHeading = out.length;
+        out.push(heading(lvl, inline(h[2].trim(), ctx), ctx));
         continue;
       }
 
@@ -345,9 +395,13 @@ const WikiParser = (() => {
     flushPara(); closeList(); flushPre();
     if (inTable) { if (rowOpen) out.push('</tr>'); out.push('</table>'); }
 
+    // __TOC__ wins over __NOTOC__, as in MediaWiki.
+    if (tocSlot) ctx.stash[+tocSlot.slice(1, -1)] = ctx.headings.length ? tocBox(ctx.headings) : '';
+    else if (!noToc && ctx.headings.length >= 4) out.splice(firstHeading, 0, tocBox(ctx.headings));
+
     let html = out.join('\n');
     html = html.replace(/\u0001(\d+)\u0001/g, (_, n) => ctx.stash[n]);
-    return { html, categories: ctx.categories, redirect: ctx.redirect };
+    return { html, categories: ctx.categories, redirect: ctx.redirect, headings: ctx.headings };
   }
 
   // Used by the editor to decide what can be inserted: 'image', 'file' or 'blocked'.
@@ -1301,6 +1355,15 @@ $('wikiName').onclick = renameWiki;
 $('search').oninput = onSearchInput;
 window.addEventListener('hashchange', route);
 window.addEventListener('beforeunload', e => { if (isDirty()) { e.preventDefault(); e.returnValue = ''; } });
+// Contents box links scroll to their heading. The address bar holds the page name, so it must not change.
+document.addEventListener('click', e => {
+  const a = e.target.closest('a.toclink');
+  if (!a) return;
+  e.preventDefault();
+  // The preview sits inside #article, so this finds the box's own copy of the heading.
+  const target = a.closest('.preview, #article')?.querySelector('#' + CSS.escape(a.getAttribute('href').slice(1)));
+  if (target) target.scrollIntoView();
+});
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
     e.preventDefault();

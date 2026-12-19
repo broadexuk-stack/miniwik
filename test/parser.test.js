@@ -6,7 +6,7 @@ const html = (src, opts) => WikiParser.render(src, opts).html;
 
 test('text formatting', () => {
   assert.equal(html("'''b''' ''i'' '''''both'''''"), '<p><b>b</b> <i>i</i> <b><i>both</i></b></p>');
-  assert.equal(html('== Title =='), '<h2>Title</h2>');
+  assert.equal(html('== Title =='), '<h2 id="h-title">Title</h2>');
   assert.equal(html('H<sub>2</sub>O'), '<p>H<sub>2</sub>O</p>');
   assert.equal(html('----'), '<hr>');
 });
