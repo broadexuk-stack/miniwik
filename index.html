@@ -298,7 +298,7 @@ const WikiParser = (() => {
           }
         } else if (trimmed) {
           // A line that doesn't start with a table marker continues the previous cell.
-          if (lastCell >= 0) out[lastCell] = out[lastCell].replace(/<\/(td|th)>$/, ' ' + inline(trimmed, ctx) + '</$1>');
+          if (lastCell >= 0) out[lastCell] = out[lastCell].replace(/<\/(td|th)>$/, end => ' ' + inline(trimmed, ctx) + end);
           else out.push(inline(trimmed, ctx));
         }
         continue;

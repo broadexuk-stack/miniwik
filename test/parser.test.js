@@ -93,3 +93,7 @@ test('quote marks in addresses and captions do not become formatting inside a ta
   assert.match(html("[[File:a.png|an ''old'' map]]"), /alt="an ''old'' map".*<span class="cap">an <i>old<\/i> map/);
   assert.match(html('[[File:a.png|<nowiki>[[x]]</nowiki>]]'), /alt="\[\[x\]\]"/);
 });
+
+test('dollar signs survive on table continuation lines', () => {
+  assert.match(html('{|\n| Price\ncosts $100, $& and $$5\n|}'), /<td>Price costs \$100, \$&amp; and \$\$5<\/td>/);
+});
