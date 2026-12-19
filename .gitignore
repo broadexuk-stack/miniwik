@@ -1,0 +1,10 @@
+# Earlier page versions, written by the app when a folder is connected
+history/
+
+# Personal Claude Code settings
+.claude/settings.local.json
+CLAUDE.local.md
+
+.DS_Store
+Thumbs.db
+desktop.ini
