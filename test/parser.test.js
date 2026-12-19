@@ -74,7 +74,7 @@ test('file links stay inside files/ and block scripts', () => {
 test('web addresses inside captions and links cannot break out of attributes', () => {
   const bad = 'http://x/onerror=alert(1)//';
   const alt = html(`[[File:a.png|see ${bad}]]`);
-  assert.match(alt, /<img src="files\/a\.png" alt="see http:\/\/x\/onerror=alert\(1\)\/\/" loading="lazy">/);
+  assert.match(alt, /<img src="files\/a\.png" alt="see http:\/\/x\/onerror=alert\(1\)\/\/">/);
   // Once quoted values are removed, no tag may contain an event handler or a nested tag.
   for (const src of [
     `[[File:a.png|see ${bad}]]`, `[[File:a.png|[${bad} x]]]`, `[http://a(${bad} x]`, `[http://a(${bad}]`,
@@ -100,10 +100,10 @@ test('dollar signs survive on table continuation lines', () => {
 
 test('videos and sounds get a player, with the same options as pictures', () => {
   assert.equal(html('[[File:a b.mp4|400px|thumb|right|My \'\'clip\'\']]'),
-    '<p><span class="wfile thumb align-right" style="width:400px"><video src="files/a%20b.mp4" aria-label="My \'\'clip\'\'" controls preload="metadata"></video>' +
+    '<p><span class="wfile thumb align-right" style="width:400px" data-player="Video: a b.mp4"><video src="files/a%20b.mp4" aria-label="My \'\'clip\'\'" controls preload="metadata"></video>' +
     '<span class="cap">My <i>clip</i></span></span></p>');
   assert.equal(html('[[File:song.MP3]]'),
-    '<p><span class="wfile"><audio src="files/song.MP3" aria-label="song.MP3" controls preload="metadata"></audio></span></p>');
+    '<p><span class="wfile" data-player="Sound: song.MP3"><audio src="files/song.MP3" aria-label="song.MP3" controls preload="metadata"></audio></span></p>');
   assert.doesNotMatch(html('[[File:a.mp4|x" autoplay onerror="y]]').replace(/"[^"]*"/g, '""'), /<video[^>]*(autoplay|onerror)/);
   assert.equal(WikiParser.fileKind('a.webm'), 'video');
   assert.equal(WikiParser.fileKind('a.ogg'), 'audio');
@@ -112,4 +112,11 @@ test('videos and sounds get a player, with the same options as pictures', () => 
 test('Media: and types that browsers cannot play stay as links', () => {
   assert.match(html('[[Media:clip.mp4|Watch]]'), /<a href="files\/clip\.mp4"[^>]*>Watch<\/a>/);
   assert.match(html('[[File:old.avi]]'), /<a href="files\/old\.avi"/);
+});
+
+test('links whose text is the address are marked, so printing does not repeat it', () => {
+  const free = /class="free"/;
+  assert.match(html('see https://example.com'), free);
+  assert.match(html('[https://example.com https://example.com]'), free);
+  assert.doesNotMatch(html('[https://example.com Site] [https://example.com]'), free);
 });

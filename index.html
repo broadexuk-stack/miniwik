@@ -83,7 +83,7 @@ textarea{width:100%;height:60vh;font-family:ui-monospace,Menlo,Consolas,monospac
 .nolist aside{display:none}
 @media (max-width:700px){.main{flex-direction:column}aside{width:auto;max-height:35vh}.editor{grid-template-columns:1fr}}
 :root{color-scheme:light dark}
-@media (prefers-color-scheme: dark){
+@media screen and (prefers-color-scheme: dark){
 :root{--fg:#eaecf0;--muted:#a2a9b1;--line:#54595d;--accent:#3366cc;--red:#ff8083;--side:#202122;--code:#27292d}
 body{background:#101418}
 button,.panel,textarea,aside input,.panel input{background:#1b1e22;color:var(--fg)}
@@ -97,6 +97,26 @@ table.wikitable [style*="background"]{color:#202122}
 table.wikitable [style*="background"] a{color:#0645ad}
 .notice{background:#3a3210;border-color:#6b5c1a}
 .errbox{background:#3f1d1d;border-color:#7a3b3b}
+}
+@media print{
+:root{color-scheme:light}
+html,body{height:auto}
+body,.main{display:block}
+body{font-size:11pt;line-height:1.45}
+header,aside,.toolbar,.notice,.overlay,.editor textarea,th.sorter::after{display:none!important}
+section{overflow:visible;padding:0}
+.editor{display:block}
+.preview{height:auto;overflow:visible;border:0;padding:0}
+#article h1,#article h2,#article h3,#article h4,#article h5,#article h6{break-after:avoid}
+#article h1:first-child{margin-top:0}
+tr,.wfile,.toc{break-inside:avoid}
+table.wikitable *{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+.wfile video,.wfile audio{display:none}
+.wfile[data-player]::before{content:"[" attr(data-player) "]"}
+/* The address goes in tiny writing under a website link, unless the link text is already the address (.free).
+   inline-table keeps the link itself level with the rest of its line. */
+#article a:is([href^="http"],[href^="ftp"]):not(.free){display:inline-table;vertical-align:baseline}
+#article a:is([href^="http"],[href^="ftp"]):not(.free)::after{content:attr(href);display:block;max-width:18em;font-size:6pt;line-height:1.2;color:#54595d;overflow-wrap:anywhere}
 }
 </style>
 </head>
@@ -155,7 +175,9 @@ const WikiParser = (() => {
     ctx.stash.push(tag.replace(/\u0001(\d+)\u0001/g, (_, n) => ctx.stash[n]));
     return '\u0001' + (ctx.stash.length - 1) + '\u0001';
   }
-  const webLink = (url, ctx) => hold(`<a href="${url}" target="_blank" rel="noopener noreferrer">`, ctx);
+  // free marks a link whose text is its own address, so that printing doesn't show the address twice.
+  const webLink = (url, ctx, free) =>
+    hold(`<a href="${url}"${free ? ' class="free"' : ''} target="_blank" rel="noopener noreferrer">`, ctx);
 
   // asLink: [[Media:...]] links to videos and sounds instead of playing them. Pictures are always shown.
   function fileMarkup(inner, ctx, asLink) {
@@ -180,10 +202,15 @@ const WikiParser = (() => {
       const cls = ['wfile', thumb ? 'thumb' : '', align ? 'align-' + align : ''].filter(Boolean).join(' ');
       const style = width ? ` style="width:${width}px"` : '';
       const alt = caption || esc(name);
+      // Pictures are not lazy-loaded: any that hadn't been scrolled to would be missing when printed.
       const tag = player
         ? hold(`<${player} src="${src}" aria-label="${alt}" controls preload="metadata">`, ctx) + `</${player}>`
-        : hold(`<img src="${src}" alt="${alt}" loading="lazy">`, ctx);
-      return `<span class="${cls}"${style}>` + tag +
+        : hold(`<img src="${src}" alt="${alt}">`, ctx);
+      // The file name stands in for a player on paper.
+      const open = player
+        ? hold(`<span class="${cls}"${style} data-player="${player === 'video' ? 'Video' : 'Sound'}: ${esc(name)}">`, ctx)
+        : `<span class="${cls}"${style}>`;
+      return open + tag +
         (caption ? `<span class="cap">${caption}</span>` : '') + `</span>`;
     }
 
@@ -213,10 +240,10 @@ const WikiParser = (() => {
     // External links with optional label: [http://url label] -> numbered when unlabelled.
     // Addresses stop at a placeholder, so a held tag can never end up inside an attribute.
     s = s.replace(/\[((?:https?|ftp):\/\/[^\s\]\u0001]+)(?:\s+([^\]]+))?\]/g, (_, url, label) =>
-      `${webLink(url, ctx)}${label ? label : '[' + (++ctx.ext) + ']'}</a>`);
+      `${webLink(url, ctx, label === url)}${label ? label : '[' + (++ctx.ext) + ']'}</a>`);
     // Bare URLs.
     s = s.replace(/(^|[\s(])((?:https?|ftp):\/\/[^\s<>"\[\]\u0001]+)/g, (_, pre, url) =>
-      `${pre}${webLink(url, ctx)}${url}</a>`);
+      `${pre}${webLink(url, ctx, true)}${url}</a>`);
     // Bold/italic: ''' ... ''' and '' ... ''
     s = s.replace(/'''''(.+?)'''''/g, '<b><i>$1</i></b>')
          .replace(/'''(.+?)'''/g, '<b>$1</b>')
