@@ -13,3 +13,5 @@
 - [x] **Play video and audio on the page.** `[[File:clip.mp4]]` and `[[File:song.mp3]]` show a player; `[[Media:...]]` still gives a link.
 - [x] **Sortable table columns.** `class="wikitable sortable"`, with MediaWiki's `unsortable` and `sortbottom`.
 - [x] **Clean printing.** Prints only the page, in light colours, with website addresses in tiny writing under their links.
+- [x] **Page background and text colour.** A `<div style="...">` around the whole page, as in MediaWiki, with a **Page colours** button. Also works for boxes and `<span>`.
+- [x] **Dark mode control.** Light / Dark / System, and `__DARK__` for one page.

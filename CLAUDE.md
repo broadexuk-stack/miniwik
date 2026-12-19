@@ -7,7 +7,7 @@ A wiki that runs from a folder (e.g. a USB stick) by opening `index.html` direct
 - Run the tests: `node --test` (from the repo root)
 - Run the app: open `index.html` in Chrome or Edge
 
-The tests cover the parser, the page and index file formats, folder matching, drafts, table sorting, and the shipped pages. They don't cover the UI or saving: check those in a browser.
+The tests cover the parser, the page and index file formats, folder matching, drafts, table sorting, page colours, and the shipped pages. They don't cover the UI or saving: check those in a browser.
 
 ## Constraints
 
@@ -15,7 +15,7 @@ The tests cover the parser, the page and index file formats, folder matching, dr
 - **It must work offline.** No CDNs, web fonts or remote assets.
 - **Two save paths.** Chrome and Edge write to the folder through `showDirectoryPicker` and auto-save. Other browsers download the changed files (`downloadAll`). Changes to saving need to handle both.
 - **Read-only mode.** Anything that changes the wiki must do nothing, and its button must be hidden, when `READ_ONLY` is set.
-- **Dark mode.** New colours need a counterpart in the `prefers-color-scheme: dark` block. It applies to the screen only.
+- **Dark mode.** Use the named colours at the top of the CSS, never fixed ones. A new name must be added to the light set and to both copies of the dark set. `Theme` (in `<head>`) applies the reader's choice, and `setLook` applies page colours and `__DARK__`.
 - **Printing.** New buttons, bars and panels must be hidden in the `@media print` block.
 
 ## Data files
