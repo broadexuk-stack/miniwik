@@ -7,7 +7,7 @@ A wiki that runs from a folder (e.g. a USB stick) by opening `index.html` direct
 - Run the tests: `node --test` (from the repo root)
 - Run the app: open `index.html` in Chrome or Edge
 
-The tests cover the parser, the page and index file formats, folder matching, drafts, and the shipped pages. They don't cover the UI or saving: check those in a browser.
+The tests cover the parser, the page and index file formats, folder matching, drafts, table sorting, and the shipped pages. They don't cover the UI or saving: check those in a browser.
 
 ## Constraints
 

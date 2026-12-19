@@ -97,3 +97,19 @@ test('quote marks in addresses and captions do not become formatting inside a ta
 test('dollar signs survive on table continuation lines', () => {
   assert.match(html('{|\n| Price\ncosts $100, $& and $$5\n|}'), /<td>Price costs \$100, \$&amp; and \$\$5<\/td>/);
 });
+
+test('videos and sounds get a player, with the same options as pictures', () => {
+  assert.equal(html('[[File:a b.mp4|400px|thumb|right|My \'\'clip\'\']]'),
+    '<p><span class="wfile thumb align-right" style="width:400px"><video src="files/a%20b.mp4" aria-label="My \'\'clip\'\'" controls preload="metadata"></video>' +
+    '<span class="cap">My <i>clip</i></span></span></p>');
+  assert.equal(html('[[File:song.MP3]]'),
+    '<p><span class="wfile"><audio src="files/song.MP3" aria-label="song.MP3" controls preload="metadata"></audio></span></p>');
+  assert.doesNotMatch(html('[[File:a.mp4|x" autoplay onerror="y]]').replace(/"[^"]*"/g, '""'), /<video[^>]*(autoplay|onerror)/);
+  assert.equal(WikiParser.fileKind('a.webm'), 'video');
+  assert.equal(WikiParser.fileKind('a.ogg'), 'audio');
+});
+
+test('Media: and types that browsers cannot play stay as links', () => {
+  assert.match(html('[[Media:clip.mp4|Watch]]'), /<a href="files\/clip\.mp4"[^>]*>Watch<\/a>/);
+  assert.match(html('[[File:old.avi]]'), /<a href="files\/old\.avi"/);
+});
