@@ -26,7 +26,7 @@ The tests cover the parser, the page and index file formats, and the shipped pag
 
 ## Things that are easy to break
 
-- **Parser safety.** `render()` escapes all HTML first, then applies markup, and its output goes into `innerHTML`. Inside `inline()`, text is already escaped: use `unesc` for titles and paths, and `esc` before putting them back. `inline()` runs its replacements in sequence over its own output, so text placed in an attribute can be rewritten by a later step. In app code use `textContent`, not `innerHTML`.
+- **Parser safety.** `render()` escapes all HTML first, then applies markup, and its output goes into `innerHTML`. Inside `inline()`, text is already escaped: use `unesc` for titles and paths, and `esc` before putting them back. `inline()` runs its replacements in sequence over its own output, so any tag with an attribute must go through `hold()`, or a later step can rewrite the attribute and let text break out of it. In app code use `textContent`, not `innerHTML`.
 - **`PARSER-START` / `PARSER-END` and the `// ----- Reading -----` comments.** The tests use them to extract code from `index.html`.
 - **Save order** in `doSaveAll`: check for conflicts, then deletions, then pages, then the index last, so it never points to a missing file. `keepVersion` runs before every overwrite or delete.
 - **Unsaved state** is held in `dirtyPages`, `deletedFiles` and `indexDirty`. `state.disk` and `state.diskIndex` record what was last seen on disk, for spotting outside changes. Code that reads or writes files must keep them current.

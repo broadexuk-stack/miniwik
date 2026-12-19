@@ -133,7 +133,15 @@ const WikiParser = (() => {
     return p;
   }
 
-  function fileMarkup(inner) {
+  // Puts a finished tag aside and returns a placeholder, so later steps in inline() cannot rewrite its attributes.
+  // Placeholders already inside it (from nowiki or pre) are filled in first, as they are only swapped back once.
+  function hold(tag, ctx) {
+    ctx.stash.push(tag.replace(/\u0001(\d+)\u0001/g, (_, n) => ctx.stash[n]));
+    return '\u0001' + (ctx.stash.length - 1) + '\u0001';
+  }
+  const webLink = (url, ctx) => hold(`<a href="${url}" target="_blank" rel="noopener noreferrer">`, ctx);
+
+  function fileMarkup(inner, ctx) {
     // inner is still HTML-escaped; the caption stays escaped, the path is decoded.
     const parts = inner.split('|');
     const path = safePath(unesc(parts[0]).trim());
@@ -154,13 +162,13 @@ const WikiParser = (() => {
       const cls = ['wfile', thumb ? 'thumb' : '', align ? 'align-' + align : ''].filter(Boolean).join(' ');
       const style = width ? ` style="width:${width}px"` : '';
       const alt = caption || esc(name);
-      return `<span class="${cls}"${style}><img src="${src}" alt="${alt}" loading="lazy">` +
+      return `<span class="${cls}"${style}>` + hold(`<img src="${src}" alt="${alt}" loading="lazy">`, ctx) +
         (caption ? `<span class="cap">${caption}</span>` : '') + `</span>`;
     }
 
     if (BLOCKED_EXT.has(ext) || !ext) return `<span class="wfile-bad">[blocked file type: ${esc(ext || 'none')}]</span>`;
     const label = parts.length > 1 && parts[1].trim() ? parts[parts.length - 1].trim() : esc(name);
-    return `<a href="${src}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+    return `${webLink(src, ctx)}${label}</a>`;
   }
 
   // Page address for a title: spaces become underscores, a real underscore is kept as %5F.
@@ -168,7 +176,7 @@ const WikiParser = (() => {
 
   function inline(s, ctx) {
     // Files: [[File:path]], [[Image:path]], [[Media:path]] (images displayed, other files linked).
-    s = s.replace(/\[\[(?:File|Image|Media):([^\]]+)\]\]/gi, (_, inner) => fileMarkup(inner));
+    s = s.replace(/\[\[(?:File|Image|Media):([^\]]+)\]\]/gi, (_, inner) => fileMarkup(inner, ctx));
     // Categories are removed from the text and collected for the footer.
     s = s.replace(/\[\[Category:([^\]|]+)(?:\|[^\]]*)?\]\]/gi, (_, c) => {
       ctx.categories.push(unesc(c).trim());
@@ -179,14 +187,15 @@ const WikiParser = (() => {
       const title = unesc(t).trim().replace(/_/g, ' ');
       const shown = label ? label : esc(title);
       const missing = ctx.exists && !ctx.exists(title);
-      return `<a href="#/${pageHash(title)}"${missing ? ' class="new"' : ''}>${shown}</a>`;
+      return hold(`<a href="#/${pageHash(title)}"${missing ? ' class="new"' : ''}>`, ctx) + shown + '</a>';
     });
     // External links with optional label: [http://url label] -> numbered when unlabelled.
-    s = s.replace(/\[((?:https?|ftp):\/\/[^\s\]]+)(?:\s+([^\]]+))?\]/g, (_, url, label) =>
-      `<a href="${url}" target="_blank" rel="noopener noreferrer">${label ? label : '[' + (++ctx.ext) + ']'}</a>`);
+    // Addresses stop at a placeholder, so a held tag can never end up inside an attribute.
+    s = s.replace(/\[((?:https?|ftp):\/\/[^\s\]\u0001]+)(?:\s+([^\]]+))?\]/g, (_, url, label) =>
+      `${webLink(url, ctx)}${label ? label : '[' + (++ctx.ext) + ']'}</a>`);
     // Bare URLs.
-    s = s.replace(/(^|[\s(])((?:https?|ftp):\/\/[^\s<>"\[\]]+)/g, (_, pre, url) =>
-      `${pre}<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`);
+    s = s.replace(/(^|[\s(])((?:https?|ftp):\/\/[^\s<>"\[\]\u0001]+)/g, (_, pre, url) =>
+      `${pre}${webLink(url, ctx)}${url}</a>`);
     // Bold/italic: ''' ... ''' and '' ... ''
     s = s.replace(/'''''(.+?)'''''/g, '<b><i>$1</i></b>')
          .replace(/'''(.+?)'''/g, '<b>$1</b>')
@@ -219,7 +228,7 @@ const WikiParser = (() => {
       if (block) ctx.blocks.add(id);
       return '\u0001' + id + '\u0001';
     };
-    let text = String(src == null ? '' : src).replace(/\r\n?/g, '\n');
+    let text = String(src == null ? '' : src).replace(/\u0001/g, '').replace(/\r\n?/g, '\n');
     text = text.replace(/<nowiki>([\s\S]*?)<\/nowiki>/gi, (_, c) => put(esc(c), false));
     text = text.replace(/<pre>([\s\S]*?)<\/pre>/gi, (_, c) => put('<pre>' + esc(c) + '</pre>', true));
     text = text.replace(/^#REDIRECT\s*\[\[([^\]]+)\]\]/i, (_, t) => {

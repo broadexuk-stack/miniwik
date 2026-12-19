@@ -70,3 +70,26 @@ test('file links stay inside files/ and block scripts', () => {
   assert.equal(WikiParser.fileKind('a.html'), 'blocked');
   assert.equal(WikiParser.fileKind('a.pdf'), 'file');
 });
+
+test('web addresses inside captions and links cannot break out of attributes', () => {
+  const bad = 'http://x/onerror=alert(1)//';
+  const alt = html(`[[File:a.png|see ${bad}]]`);
+  assert.match(alt, /<img src="files\/a\.png" alt="see http:\/\/x\/onerror=alert\(1\)\/\/" loading="lazy">/);
+  // Once quoted values are removed, no tag may contain an event handler or a nested tag.
+  for (const src of [
+    `[[File:a.png|see ${bad}]]`, `[[File:a.png|[${bad} x]]]`, `[http://a(${bad} x]`, `[http://a(${bad}]`,
+    `[http://a[[File:a.png|${bad}]] x]`, `[[Media:a (b.pdf|see ${bad}]]`, `[[Page|see ${bad}]]`,
+    `[[File:a.png|<nowiki>"${bad}</nowiki>]]`, `<nowiki>"</nowiki>[[File:a.png|\u00010\u0001 ${bad}]]`,
+    `{|\n| style="\u00010\u0001" | [[File:a.png|${bad}]]\n|}`
+  ]) {
+    const tags = html(src).replace(/"[^"]*"/g, '""').match(/<[^>]*>/g) || [];
+    for (const t of tags) assert.doesNotMatch(t.slice(1), /onerror|</, src);
+    assert.doesNotMatch(html(src), /\u0001|undefined/, src);
+  }
+});
+
+test('quote marks in addresses and captions do not become formatting inside a tag', () => {
+  assert.match(html("[http://x/''a'' y]"), /href="http:\/\/x\/''a''"/);
+  assert.match(html("[[File:a.png|an ''old'' map]]"), /alt="an ''old'' map".*<span class="cap">an <i>old<\/i> map/);
+  assert.match(html('[[File:a.png|<nowiki>[[x]]</nowiki>]]'), /alt="\[\[x\]\]"/);
+});
