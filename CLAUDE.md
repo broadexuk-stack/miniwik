@@ -15,7 +15,8 @@ The tests cover the parser, the page and index file formats, folder matching, dr
 - **It must work offline.** No CDNs, web fonts or remote assets.
 - **Two save paths.** Chrome and Edge write to the folder through `showDirectoryPicker` and auto-save. Other browsers download the changed files (`downloadAll`). Changes to saving need to handle both.
 - **Read-only mode.** Anything that changes the wiki must do nothing, and its button must be hidden, when `READ_ONLY` is set.
-- **Dark mode.** New colours need a counterpart in the `prefers-color-scheme: dark` block.
+- **Dark mode.** New colours need a counterpart in the `prefers-color-scheme: dark` block. It applies to the screen only.
+- **Printing.** New buttons, bars and panels must be hidden in the `@media print` block.
 
 ## Data files
 

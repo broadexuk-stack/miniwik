@@ -6,10 +6,10 @@
 - [ ] **Recent changes.** List pages newest first, using the dates already in `contents.js`.
 - [ ] **Wanted pages.** List every link to a page that doesn't exist yet, and where it is used.
 - [ ] **Editor keyboard shortcuts.** Ctrl+B for bold, Ctrl+I for italic, Ctrl+K for a page link (Cmd on a Mac).
-- [ ] **Clean printing.** Hide the page list, buttons and status when printing, and use light colours even in dark mode.
 
 ## Done
 
 - [x] **Protect unsaved typing.** Warns before the tab closes, and keeps a draft that can be restored. Also fixed: choosing a folder while editing could save the text into Main Page.
 - [x] **Play video and audio on the page.** `[[File:clip.mp4]]` and `[[File:song.mp3]]` show a player; `[[Media:...]]` still gives a link.
 - [x] **Sortable table columns.** `class="wikitable sortable"`, with MediaWiki's `unsortable` and `sortbottom`.
+- [x] **Clean printing.** Prints only the page, in light colours, with website addresses in tiny writing under their links.
