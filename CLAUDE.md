@@ -1,0 +1,38 @@
+# miniwik
+
+A wiki that runs from a folder (e.g. a USB stick) by opening `index.html` directly over `file://`. The whole app is `index.html`: CSS, `WikiParser`, then the app code. There is no build step, server, package.json or dependency, and it should stay that way.
+
+## Commands
+
+- Run the tests: `node --test` (from the repo root)
+- Run the app: open `index.html` in Chrome or Edge
+
+The tests cover the parser, the page and index file formats, and the shipped pages. They don't cover the UI or saving: check those in a browser.
+
+## Constraints
+
+- **It must work over `file://`.** `fetch` and ES modules don't. Pages load by `<script>` tag (`loadViaScript`), or through the folder handle once one is connected (`loadViaHandle`).
+- **It must work offline.** No CDNs, web fonts or remote assets.
+- **Two save paths.** Chrome and Edge write to the folder through `showDirectoryPicker` and auto-save. Other browsers download the changed files (`downloadAll`). Changes to saving need to handle both.
+- **Read-only mode.** Anything that changes the wiki must do nothing, and its button must be hidden, when `READ_ONLY` is set.
+- **Dark mode.** New colours need a counterpart in the `prefers-color-scheme: dark` block.
+
+## Data files
+
+- `pages/*.js` is `WikiDefine({title, content, modified});` and `resources/contents.js` is `window.WIKI_INDEX = {...};`. The argument must be strict JSON, because both files are also read with a regex and `JSON.parse`.
+- A page's `title` must match its key in `contents.js`. Adding, renaming or removing a page by hand means changing both files.
+- `files/` holds pictures and attachments. The app creates `history/` (earlier page versions); it is gitignored.
+- `pages/` is the demo content users see. When a feature changes, update `pages/wiki_help.js` to match.
+
+## Things that are easy to break
+
+- **Parser safety.** `render()` escapes all HTML first, then applies markup, and its output goes into `innerHTML`. Inside `inline()`, text is already escaped: use `unesc` for titles and paths, and `esc` before putting them back. `inline()` runs its replacements in sequence over its own output, so text placed in an attribute can be rewritten by a later step. In app code use `textContent`, not `innerHTML`.
+- **`PARSER-START` / `PARSER-END` and the `// ----- Reading -----` comments.** The tests use them to extract code from `index.html`.
+- **Save order** in `doSaveAll`: check for conflicts, then deletions, then pages, then the index last, so it never points to a missing file. `keepVersion` runs before every overwrite or delete.
+- **Unsaved state** is held in `dirtyPages`, `deletedFiles` and `indexDirty`. `state.disk` and `state.diskIndex` record what was last seen on disk, for spotting outside changes. Code that reads or writes files must keep them current.
+- **Async rendering.** After an `await` in a render function, stop if `seq !== renderSeq`.
+
+## Conventions
+
+- Plain modern JavaScript, two-space indent, semicolons, short comments that explain why.
+- Interface text is plain British English for non-technical users.
