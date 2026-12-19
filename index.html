@@ -1338,29 +1338,50 @@ async function idbGet(key) {
     req.onerror = () => reject(req.error);
   });
 }
-function rememberFolder(dir) { idbPut('folder', dir).catch(() => {}); }
+// Chrome shares this database between every file:// page, so each wiki stores its folder under its own address.
+const folderKey = () => 'folder:' + location.href.split(/[?#]/)[0];
+function rememberFolder(dir) { idbPut(folderKey(), dir).catch(() => {}); }
+
+// True if the folder holds the wiki this page loaded. The address alone is not enough: another USB stick can
+// have the same drive letter, and Choose folder can open a wiki stored somewhere else.
+async function holdsThisWiki(dir) {
+  let text = null;
+  try { text = await readText(await dir.getDirectoryHandle('resources'), 'contents.js'); }
+  catch (e) { if (e.name !== 'NotFoundError') return false; }
+  if (text === null) return state.diskIndex === null;
+  try { return indexSig(parseIndexText(text)) === state.diskIndex; } catch (e) { return false; }
+}
+
+// Connects a remembered folder, unless it holds a different wiki or one was chosen in the meantime.
+async function connectRemembered(dir, msg) {
+  const same = await holdsThisWiki(dir);
+  if (state.dirHandle) return;
+  if (!same) {
+    setStatus(`Not connected: "${dir.name}" does not match this wiki. Reload, or use Choose folder…`);
+    return;
+  }
+  state.dirHandle = dir;
+  updateToolbar();
+  setStatus(msg + ' ' + dir.name + ' – auto-save on');
+  scheduleAutosave();
+}
 
 async function offerReconnect() {
   if (READ_ONLY) return;
   if (!IS_CHROME_OR_EDGE || !HAS_DIR) return;
   let dir = null;
-  try { dir = await idbGet('folder'); } catch (e) { return; }
+  try { dir = await idbGet(folderKey()); } catch (e) { return; }
   if (!dir) return;
   if ((await dir.queryPermission({ mode: 'readwrite' })) === 'granted') {
-    state.dirHandle = dir;
-    updateToolbar();
-    setStatus('Connected to ' + dir.name + ' – auto-save on');
+    await connectRemembered(dir, 'Connected to');
     return;
   }
   const connect = async () => {
     try {
       if ((await dir.requestPermission({ mode: 'readwrite' })) !== 'granted') return;
     } catch (e) { return; }
-    state.dirHandle = dir;
-    updateToolbar();
     if (b.isConnected) b.remove();
-    setStatus('Reconnected to ' + dir.name + ' – auto-save on');
-    scheduleAutosave();
+    await connectRemembered(dir, 'Reconnected to');
   };
   // Browsers only show the permission prompt in response to a user action, so the first click or key press
   // on the page asks for it. The Reconnect button stays as a fallback if that prompt is dismissed.

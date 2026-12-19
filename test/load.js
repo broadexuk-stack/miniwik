@@ -16,4 +16,4 @@ const WikiParser = new Function(between('// PARSER-START', '// PARSER-END') + '\
 const { parsePageText, parseIndexText } = new Function(
   between('// ----- Reading -----', '// Without a folder handle') + '\nreturn { parsePageText, parseIndexText };')();
 
-module.exports = { ROOT, read, html, WikiParser, parsePageText, parseIndexText };
+module.exports = { ROOT, read, html, between, WikiParser, parsePageText, parseIndexText };
