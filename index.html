@@ -51,6 +51,9 @@ textarea{width:100%;height:60vh;font-family:ui-monospace,Menlo,Consolas,monospac
 .preview{overflow:auto;height:60vh;border:1px dashed var(--line);padding:8px}
 .wfile{display:inline-block;max-width:100%;vertical-align:top}
 .wfile img{display:block;max-width:100%;height:auto}
+.wfile video{display:block;max-width:100%;height:auto}
+.wfile audio{display:block;width:300px;max-width:100%}
+.wfile[style] audio,.wfile[style] video{width:100%}
 .wfile.thumb{border:1px solid #c8ccd1;padding:4px;background:#f8f9fa;margin:4px}
 .wfile.thumb.align-left{float:left;margin-right:12px}
 .wfile.thumb.align-right{float:right;margin-left:12px}
@@ -126,6 +129,9 @@ const WikiParser = (() => {
 
   // Files live in ./files/ (and subfolders) beside the HTML file.
   const IMG_EXT = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg']);
+  // Types that browsers can usually play. Anything else is linked.
+  const VIDEO_EXT = new Set(['mp4', 'm4v', 'webm', 'ogv', 'mov']);
+  const AUDIO_EXT = new Set(['mp3', 'm4a', 'aac', 'wav', 'ogg', 'oga', 'opus', 'flac']);
   // Executable and script types are never linked. Extend this list if needed.
   const BLOCKED_EXT = new Set(['exe', 'msi', 'msp', 'bat', 'cmd', 'com', 'scr', 'pif', 'ps1', 'psm1', 'vbs', 'vbe',
     'wsf', 'wsh', 'hta', 'cpl', 'reg', 'lnk', 'js', 'jse', 'mjs', 'sh', 'bash', 'zsh', 'command', 'app', 'dmg',
@@ -147,7 +153,8 @@ const WikiParser = (() => {
   }
   const webLink = (url, ctx) => hold(`<a href="${url}" target="_blank" rel="noopener noreferrer">`, ctx);
 
-  function fileMarkup(inner, ctx) {
+  // asLink: [[Media:...]] links to videos and sounds instead of playing them. Pictures are always shown.
+  function fileMarkup(inner, ctx, asLink) {
     // inner is still HTML-escaped; the caption stays escaped, the path is decoded.
     const parts = inner.split('|');
     const path = safePath(unesc(parts[0]).trim());
@@ -157,7 +164,8 @@ const WikiParser = (() => {
     const ext = dot < 0 ? '' : name.slice(dot + 1).toLowerCase();
     const src = 'files/' + path.split('/').map(encodeURIComponent).join('/');
 
-    if (IMG_EXT.has(ext)) {
+    const player = asLink ? null : VIDEO_EXT.has(ext) ? 'video' : AUDIO_EXT.has(ext) ? 'audio' : null;
+    if (IMG_EXT.has(ext) || player) {
       let width = null, align = null, thumb = false, caption = '';
       for (const o of parts.slice(1).map(x => x.trim())) {
         if (/^\d+px$/.test(o)) width = Math.min(2000, Math.max(16, parseInt(o, 10)));
@@ -168,7 +176,10 @@ const WikiParser = (() => {
       const cls = ['wfile', thumb ? 'thumb' : '', align ? 'align-' + align : ''].filter(Boolean).join(' ');
       const style = width ? ` style="width:${width}px"` : '';
       const alt = caption || esc(name);
-      return `<span class="${cls}"${style}>` + hold(`<img src="${src}" alt="${alt}" loading="lazy">`, ctx) +
+      const tag = player
+        ? hold(`<${player} src="${src}" aria-label="${alt}" controls preload="metadata">`, ctx) + `</${player}>`
+        : hold(`<img src="${src}" alt="${alt}" loading="lazy">`, ctx);
+      return `<span class="${cls}"${style}>` + tag +
         (caption ? `<span class="cap">${caption}</span>` : '') + `</span>`;
     }
 
@@ -181,8 +192,8 @@ const WikiParser = (() => {
   function pageHash(title) { return encodeURIComponent(title).replace(/_/g, '%5F').replace(/%20/g, '_'); }
 
   function inline(s, ctx) {
-    // Files: [[File:path]], [[Image:path]], [[Media:path]] (images displayed, other files linked).
-    s = s.replace(/\[\[(?:File|Image|Media):([^\]]+)\]\]/gi, (_, inner) => fileMarkup(inner, ctx));
+    // Files: [[File:path]] and [[Image:path]] show pictures and players; [[Media:path]] links. Other files are linked.
+    s = s.replace(/\[\[(File|Image|Media):([^\]]+)\]\]/gi, (_, kind, inner) => fileMarkup(inner, ctx, kind.toLowerCase() === 'media'));
     // Categories are removed from the text and collected for the footer.
     s = s.replace(/\[\[Category:([^\]|]+)(?:\|[^\]]*)?\]\]/gi, (_, c) => {
       ctx.categories.push(unesc(c).trim());
@@ -404,12 +415,14 @@ const WikiParser = (() => {
     return { html, categories: ctx.categories, redirect: ctx.redirect, headings: ctx.headings };
   }
 
-  // Used by the editor to decide what can be inserted: 'image', 'file' or 'blocked'.
+  // Used by the editor to decide what can be inserted: 'image', 'video', 'audio', 'file' or 'blocked'.
   function fileKind(path) {
     const name = path.split('/').pop();
     const dot = name.lastIndexOf('.');
     const ext = dot < 0 ? '' : name.slice(dot + 1).toLowerCase();
     if (IMG_EXT.has(ext)) return 'image';
+    if (VIDEO_EXT.has(ext)) return 'video';
+    if (AUDIO_EXT.has(ext)) return 'audio';
     if (BLOCKED_EXT.has(ext) || !ext) return 'blocked';
     return 'file';
   }
@@ -1270,14 +1283,15 @@ async function listFiles(dir, prefix = '') {
 }
 
 // Lists files from files/ each time the picker opens; otherwise the user types a path.
-async function pickFile(title, imagesOnly) {
+async function pickFile(title, mediaOnly) {
+  const isMedia = k => k === 'image' || k === 'video' || k === 'audio';
   const loadFiles = async () => {
     if (!state.dirHandle) return [];
     try {
       const all = await listFiles(await state.dirHandle.getDirectoryHandle('files'));
       return all.filter(p => {
         const k = WikiParser.fileKind(p);
-        return imagesOnly ? k === 'image' : k !== 'blocked';
+        return mediaOnly ? isMedia(k) : k !== 'blocked';
       }).sort();
     } catch (e) { return []; }
   };
@@ -1288,8 +1302,8 @@ async function pickFile(title, imagesOnly) {
   const path = await pickFrom(title, items, hint, loadFiles);
   if (!path) return null;
   const k = WikiParser.fileKind(path);
-  if (k === 'blocked' || (imagesOnly && k !== 'image')) {
-    alert(imagesOnly ? 'Choose a picture (PNG, JPG, GIF, WebP or SVG).' : 'That file type cannot be linked.');
+  if (k === 'blocked' || (mediaOnly && !isMedia(k))) {
+    alert(mediaOnly ? 'Choose a picture (PNG, JPG, GIF, WebP or SVG), a video (MP4, WebM or MOV) or a sound (MP3, M4A, WAV, OGG or FLAC).' : 'That file type cannot be linked.');
     return null;
   }
   return path;
@@ -1322,11 +1336,11 @@ function formatBar(ta) {
       replaceSelection(ta, `[[Media:${path}${sel ? '|' + sel : ''}]]`);
     }),
     btn('Table', () => replaceSelection(ta, '\n{| class="wikitable"\n|+ Caption\n! Header 1 !! Header 2\n|-\n| Cell 1 || Cell 2\n|}\n')),
-    btn('Image', async () => {
+    btn('Image / media', async () => {
       const cap = selectedText(ta);
-      const path = await pickFile('Insert a picture', true);
+      const path = await pickFile('Insert a picture, video or sound', true);
       if (!path) return;
-      replaceSelection(ta, `[[File:${path}|300px|thumb${cap ? '|' + cap : ''}]]`);
+      replaceSelection(ta, `[[File:${path}${WikiParser.fileKind(path) === 'audio' ? '' : '|300px'}|thumb${cap ? '|' + cap : ''}]]`);
     })
   );
   return bar;
@@ -1433,6 +1447,20 @@ document.addEventListener('click', e => {
   const target = a.closest('.preview, #article')?.querySelector('#' + CSS.escape(a.getAttribute('href').slice(1)));
   if (target) target.scrollIntoView();
 });
+// A video or sound that is missing or that this browser can't play becomes a link. Media errors don't bubble,
+// so this listens on the way down.
+document.addEventListener('error', e => {
+  const m = e.target;
+  if (!(m instanceof HTMLMediaElement) || !m.closest('.wfile')) return;
+  const a = document.createElement('a');
+  a.href = m.getAttribute('src');
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  a.textContent = 'Open ' + decodeURIComponent(a.getAttribute('href').split('/').pop());
+  const s = document.createElement('span');
+  s.append('This can\'t be played here. ', a);
+  m.replaceWith(s);
+}, true);
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
     e.preventDefault();
