@@ -1,6 +1,5 @@
 # To do
 
-- [ ] **Sortable table columns.** Click a column heading to sort the table by it, and click again to reverse the order. Numbers, dates and amounts such as $100 should sort by value, not as text. MediaWiki turns this on per table with `class="wikitable sortable"`, so pages copied from there would work unchanged. Sorting only changes the view, not the saved page.
 - [ ] **Paste or drag pictures into the editor.** Save the picture into `files/` and insert the markup. Needs a connected folder (Chrome or Edge); explain that in other browsers. Never overwrite an existing file.
 - [ ] **Links to a section**, such as `[[Wiki Help#Saving]]` and `[[#Saving]]`. Headings already have ids. Renaming a page must update these links too, and the "not supported" line in Wiki Help needs to go.
 - [ ] **What links here.** List the pages that link to the current one, built on the fly like the category pages.
@@ -13,3 +12,4 @@
 
 - [x] **Protect unsaved typing.** Warns before the tab closes, and keeps a draft that can be restored. Also fixed: choosing a folder while editing could save the text into Main Page.
 - [x] **Play video and audio on the page.** `[[File:clip.mp4]]` and `[[File:song.mp3]]` show a player; `[[Media:...]]` still gives a link.
+- [x] **Sortable table columns.** `class="wikitable sortable"`, with MediaWiki's `unsortable` and `sortbottom`.
