@@ -9,7 +9,7 @@ const notFound = () => Object.assign(new Error('missing'), { name: 'NotFoundErro
 // Runs the folder-matching code as if the page at `href` had loaded the index `loaded` (null = no wiki found).
 function app(href, loaded) {
   const state = { diskIndex: loaded && indexSig(parseIndexText(loaded)), dirHandle: null };
-  const code = between('const folderKey', 'async function offerReconnect');
+  const code = between('const wikiAddress', 'async function offerReconnect');
   const readText = async dir => dir.text;
   const noop = () => {};
   return { state, ...new Function('location', 'state', 'indexSig', 'parseIndexText', 'readText', 'updateToolbar', 'setStatus', 'scheduleAutosave',

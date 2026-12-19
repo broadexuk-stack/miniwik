@@ -7,7 +7,7 @@ A wiki that runs from a folder (e.g. a USB stick) by opening `index.html` direct
 - Run the tests: `node --test` (from the repo root)
 - Run the app: open `index.html` in Chrome or Edge
 
-The tests cover the parser, the page and index file formats, folder matching, and the shipped pages. They don't cover the UI or saving: check those in a browser.
+The tests cover the parser, the page and index file formats, folder matching, drafts, and the shipped pages. They don't cover the UI or saving: check those in a browser.
 
 ## Constraints
 
@@ -30,6 +30,7 @@ The tests cover the parser, the page and index file formats, folder matching, an
 - **`PARSER-START` / `PARSER-END`, the `// ----- Reading -----` comment and the functions named in `test/`.** The tests use them to extract code from `index.html`.
 - **Save order** in `doSaveAll`: check for conflicts, then deletions, then pages, then the index last, so it never points to a missing file. `keepVersion` runs before every overwrite or delete.
 - **Unsaved state** is held in `dirtyPages`, `deletedFiles` and `indexDirty`. `state.disk` and `state.diskIndex` record what was last seen on disk, for spotting outside changes. Code that reads or writes files must keep them current.
+- **Unsaved typing.** Anything that closes the editor or changes `state.current` while editing must call `okToDiscard()` first. Drafts are kept in `localStorage`.
 - **Async rendering.** After an `await` in a render function, stop if `seq !== renderSeq`.
 - **Remembered folder.** Chrome shares IndexedDB between all `file://` pages, so keys must include the wiki's address (`folderKey`), and a folder is only reconnected if its index matches (`holdsThisWiki`).
 

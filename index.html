@@ -559,8 +559,7 @@ async function route() {
   const title = currentFromHash();
   // Already on this page in edit mode (e.g. after New page set it up): keep the editor open.
   if (title === state.current && state.editing) return;
-  if (state.editing && state.editDirty && title !== state.current &&
-      !confirm('Discard unsaved edits to this page?')) {
+  if (title !== state.current && !okToDiscard()) {
     location.hash = '#/' + WikiParser.pageHash(state.current);
     return;
   }
@@ -627,6 +626,7 @@ async function showPage() {
     const p = document.createElement('p');
     p.textContent = 'This page does not exist yet.';
     article.appendChild(p);
+    showDraft(t, article);
     if (!READ_ONLY) toolbar.appendChild(btn('Create page', startEdit, 'primary'));
     return;
   }
@@ -638,6 +638,7 @@ async function showPage() {
   }
   if (seq !== renderSeq) return;
 
+  showDraft(t, article);
   const r = WikiParser.render(page.content, { exists: has });
   if (r.redirect) {
     const n = document.createElement('div');
@@ -694,6 +695,11 @@ async function showCategory(seq, name) {
   if (failed) article.appendChild(errorBox(failed + ' page(s) could not be loaded, so they may be missing from this list.'));
 }
 
+function showDraft(t, article) {
+  const d = readDraft(t);
+  if (d) article.appendChild(draftNotice(d, 'This page has unsaved typing from', btn('Continue editing', startEdit)));
+}
+
 async function startEdit() {
   if (READ_ONLY) return;
   if (has(state.current)) {
@@ -716,7 +722,7 @@ function showEditor(seq) {
 
   toolbar.append(
     btn('Save page', () => savePage(document.querySelector('#article textarea').value), 'primary'),
-    btn('Cancel', () => { if (state.editDirty && !confirm('Discard unsaved edits to this page?')) return; state.editing = false; state.editDirty = false; showPage(); }),
+    btn('Cancel', () => { if (!okToDiscard()) return; state.editing = false; state.editDirty = false; showPage(); }),
     btn('Rename', renamePage),
     ...(has(t) ? [btn('History', showHistory)] : []),
     ...(state.current === DEFAULT_PAGE ? [] : [btn('Delete page', deletePage)])
@@ -725,16 +731,63 @@ function showEditor(seq) {
   const wrap = document.createElement('div');
   wrap.className = 'editor';
   const ta = document.createElement('textarea');
-  ta.value = page ? page.content : '';
+  const saved = page ? page.content : '';
+  const draft = readDraft(t);
+  const base = draft ? draft.base : page ? page.modified : '';
+  ta.value = draft ? draft.text : saved;
+  if (draft) {
+    state.editDirty = true;
+    const n = draftNotice(draft, 'Restored your unsaved typing from', btn('Discard it', () => {
+      if (!okToDiscard()) return;
+      state.editDirty = false;
+      showPage();
+    }));
+    article.appendChild(n);
+  }
   const pv = document.createElement('div');
   pv.className = 'preview';
   const refresh = () => { pv.innerHTML = WikiParser.render(ta.value, { exists: has }).html; };
-  ta.oninput = () => { state.editDirty = true; refresh(); };
+  ta.oninput = () => { state.editDirty = true; saveDraft(t, ta.value, base); refresh(); };
   wrap.append(ta, pv);
   article.appendChild(formatBar(ta));
   article.appendChild(wrap);
   refresh();
   ta.focus();
+}
+
+// ----- Drafts -----
+// Typing is copied to the browser's storage until it is saved or discarded, in case the tab closes first.
+// Storage can be full or turned off. Drafts are then skipped, and the warning on closing the tab still works.
+const draftKey = t => 'miniwik-draft:' + wikiAddress() + '#' + t;
+function saveDraft(t, text, base) {
+  try { localStorage.setItem(draftKey(t), JSON.stringify({ text, base, time: new Date().toISOString() })); } catch (e) {}
+}
+function clearDraft(t) { try { localStorage.removeItem(draftKey(t)); } catch (e) {} }
+
+// The draft for a page, or null. base is the page's modified time when the typing began.
+function readDraft(t) {
+  if (READ_ONLY) return null;
+  try {
+    const d = JSON.parse(localStorage.getItem(draftKey(t)));
+    const page = has(t) ? state.pages[t] : null;
+    if (!d || typeof d.text !== 'string' || d.text === (page ? page.content : '')) return null;
+    return { ...d, stale: d.base !== (page ? page.modified : '') };
+  } catch (e) { return null; }
+}
+
+function draftNotice(d, msg, button) {
+  const n = document.createElement('div');
+  n.className = 'notice';
+  n.append(msg + ' ' + when({ modified: d.time }) + '.' + (d.stale ? ' The page has changed since then.' : '') + ' ', button);
+  return n;
+}
+
+// Asks before losing typed text. Returns true if there is none, or if the user agrees.
+function okToDiscard(msg) {
+  if (!state.editing || !state.editDirty) return true;
+  if (!confirm(msg || 'Discard unsaved edits to this page?')) return false;
+  clearDraft(state.current);
+  return true;
 }
 
 // ----- Editing pages -----
@@ -746,6 +799,7 @@ function savePage(content) {
   else state.index.pages[t].modified = now;
   state.pages[t] = { title: t, content, modified: now };
   state.dirtyPages.add(t);
+  clearDraft(t);
   state.editing = false;
   state.editDirty = false;
   markDirty();
@@ -760,6 +814,7 @@ function deletePage() {
   if (!has(t) || !confirm(`Delete "${t}"?`)) return;
   state.deletedFiles.add(state.index.pages[t].file);
   state.dirtyPages.delete(t);
+  clearDraft(t);
   delete state.pages[t];
   delete state.index.pages[t];
   state.editing = false;
@@ -775,7 +830,7 @@ function newPage() {
   const t = (prompt('New page title:') || '').trim();
   if (!t) return;
   if (has(t)) { go(t); return; }
-  if (state.editing && state.editDirty && !confirm('Discard unsaved edits to this page?')) return;
+  if (!okToDiscard()) return;
   // Open the editor straight away, rather than showing the "Create page" screen.
   state.current = t;
   state.editing = true;
@@ -897,7 +952,7 @@ async function showHistory() {
       pv.textContent = v.content;
       restore.hidden = false;
       restore.onclick = () => {
-        if (state.editing && state.editDirty && !confirm('Restoring will discard your unsaved edits to this page. Continue?')) return;
+        if (!okToDiscard('Restoring will discard your unsaved edits to this page. Continue?')) return;
         close();
         savePage(v.content);
       };
@@ -927,7 +982,7 @@ async function showDeleted() {
     const li = document.createElement('li');
     li.append(v.title + ' ', btn('Restore', () => {
       if (has(v.title)) { alert(`A page called "${v.title}" already exists. Rename it first.`); return; }
-      if (state.editing && state.editDirty && !confirm('Discard unsaved edits to this page?')) return;
+      if (!okToDiscard()) return;
       close();
       state.index.pages[v.title] = { file, modified: '' };
       delete state.disk[file];
@@ -1062,6 +1117,13 @@ async function chooseFolder() {
     if (isDirty() && !confirm('Discard unsaved changes and load the wiki in this folder?')) return;
     let idx;
     try { idx = parseIndexText(indexText); } catch (e) { alert('contents.js in that folder could not be read: ' + e.message); return; }
+    // Connecting this wiki's own folder keeps the editor open. Any other wiki closes it, so text cannot end up in the wrong page.
+    const keepEditing = state.editing && indexSig(idx) === state.diskIndex;
+    if (!keepEditing) {
+      if (!okToDiscard()) return;
+      state.editing = false;
+      state.editDirty = false;
+    }
     state.index = idx;
     state.disk = {};
     state.diskIndex = indexSig(idx);
@@ -1075,10 +1137,15 @@ async function chooseFolder() {
     rememberFolder(dir);
     $('wikiName').textContent = idx.name || 'Wiki';
     setStatus('Connected to ' + dir.name);
-    const titles = Object.keys(idx.pages).sort();
-    state.current = idx.pages[DEFAULT_PAGE] ? DEFAULT_PAGE : (titles[0] || DEFAULT_PAGE);
-    go(state.current);
-    await route();
+    if (keepEditing) {
+      // Reading the page again records what is on disk, which saving compares against.
+      try { await loadPage(state.current); } catch (e) { alert(e.message); }
+    } else {
+      const titles = Object.keys(idx.pages).sort();
+      state.current = idx.pages[DEFAULT_PAGE] ? DEFAULT_PAGE : (titles[0] || DEFAULT_PAGE);
+      go(state.current);
+      await route();
+    }
   } else {
     if (!confirm(`"${dir.name}" has no contents.js. Save the open wiki into it?`)) return;
     try {
@@ -1288,7 +1355,7 @@ async function renamePage() {
   const nt = (prompt(`Rename "${old}" to:`, old) || '').trim();
   if (!nt || nt === old) return;
   if (has(nt)) { alert(`A page called "${nt}" already exists.`); return; }
-  if (state.editing && state.editDirty && !confirm('Rename will discard unsaved edits to this page. Continue?')) return;
+  if (!okToDiscard('Rename will discard unsaved edits to this page. Continue?')) return;
   state.editing = false;
   state.editDirty = false;
   // Every page is loaded so that links to the old title can be updated.
@@ -1332,7 +1399,7 @@ async function editPage(t) {
   if (READ_ONLY) return;
   if (!has(t)) return;
   if (t === state.current && state.editing) return;
-  if (state.editing && state.editDirty && !confirm('Discard unsaved edits to this page?')) return;
+  if (!okToDiscard()) return;
   try { await loadPage(t); } catch (e) { alert(e.message); return; }
   state.current = t;
   state.editing = true;
@@ -1354,7 +1421,9 @@ $('btnSidebar').onclick = () => {
 $('wikiName').onclick = renameWiki;
 $('search').oninput = onSearchInput;
 window.addEventListener('hashchange', route);
-window.addEventListener('beforeunload', e => { if (isDirty()) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => {
+  if (isDirty() || (state.editing && state.editDirty)) { e.preventDefault(); e.returnValue = ''; }
+});
 // Contents box links scroll to their heading. The address bar holds the page name, so it must not change.
 document.addEventListener('click', e => {
   const a = e.target.closest('a.toclink');
@@ -1401,8 +1470,9 @@ async function idbGet(key) {
     req.onerror = () => reject(req.error);
   });
 }
-// Chrome shares this database between every file:// page, so each wiki stores its folder under its own address.
-const folderKey = () => 'folder:' + location.href.split(/[?#]/)[0];
+// Chrome shares storage between every file:// page, so each wiki stores its folder and drafts under its own address.
+const wikiAddress = () => location.href.split(/[?#]/)[0];
+const folderKey = () => 'folder:' + wikiAddress();
 function rememberFolder(dir) { idbPut(folderKey(), dir).catch(() => {}); }
 
 // True if the folder holds the wiki this page loaded. The address alone is not enough: another USB stick can
