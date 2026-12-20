@@ -18,6 +18,10 @@ The tests cover the parser, the page and index file formats, folder matching, dr
 - **Dark mode.** Use the named colours at the top of the CSS, never fixed ones. A new name must be added to the light set and to both copies of the dark set. `Theme` (in `<head>`) applies the reader's choice, and `setLook` applies page colours and `__DARK__`.
 - **Printing.** New buttons, bars and panels must be hidden in the `@media print` block.
 
+## Release number
+
+It is in `<p id="version">` in `index.html`, shown under the page list. Raise it once in every pull request that changes the app: 1.0 to 1.1 for features and fixes, 2.0 if older wikis would stop working. After 1.9 comes 1.10. Changes to notes or tests alone don't need a new number.
+
 ## Data files
 
 - `pages/*.js` is `WikiDefine({title, content, modified});` and `resources/contents.js` is `window.WIKI_INDEX = {...};`. The argument must be strict JSON, because both files are also read with a regex and `JSON.parse`.

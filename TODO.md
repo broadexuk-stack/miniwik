@@ -16,3 +16,4 @@
 - [x] **Clean printing.** Prints only the page, in light colours, with website addresses in tiny writing under their links.
 - [x] **Page background and text colour.** A `<div style="...">` around the whole page, as in MediaWiki, with a **Page colours** button. Also works for boxes and `<span>`.
 - [x] **Dark mode control.** Light / Dark / System, and `__DARK__` for one page.
+- [x] **Release number.** Shown under the page list, starting at 1.0.
