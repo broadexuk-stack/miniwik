@@ -5,6 +5,7 @@
 - [ ] **What links here.** List the pages that link to the current one, built on the fly like the category pages.
 - [ ] **Recent changes.** List pages newest first, using the dates already in `contents.js`.
 - [ ] **Wanted pages.** List every link to a page that doesn't exist yet, and where it is used.
+- [ ] **Dynamic file listing.** Code in a page that shows a list of what is in `files/`, or a folder inside it, with links, and stays up to date by itself. A browser can only look inside a folder once it is connected (Chrome or Edge), so keep a saved copy of the list for other browsers and read-only wikis.
 - [ ] **Editor keyboard shortcuts.** Ctrl+B for bold, Ctrl+I for italic, Ctrl+K for a page link (Cmd on a Mac).
 
 ## Done
