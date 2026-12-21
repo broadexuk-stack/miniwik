@@ -886,7 +886,15 @@ function showEditor(seq) {
     makeSortable(pv);
     setLook(pv, r);
   };
-  ta.oninput = () => { state.editDirty = true; saveDraft(t, ta.value, base); refresh(); };
+  // The preview waits for a pause in typing. Redrawing it on every key press makes Chrome undo typing one
+  // letter at a time.
+  let timer = 0;
+  ta.oninput = () => {
+    state.editDirty = true;
+    saveDraft(t, ta.value, base);
+    clearTimeout(timer);
+    timer = setTimeout(refresh, 300);
+  };
   wrap.append(ta, pv);
   article.appendChild(formatBar(ta));
   article.appendChild(wrap);
