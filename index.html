@@ -886,8 +886,7 @@ function showEditor(seq) {
     makeSortable(pv);
     setLook(pv, r);
   };
-  // The preview waits for a pause in typing. Redrawing it on every key press makes Chrome undo typing one
-  // letter at a time.
+  // The preview waits for a pause in typing, rather than being redrawn on every key press.
   let timer = 0;
   ta.oninput = () => {
     state.editDirty = true;
@@ -895,6 +894,7 @@ function showEditor(seq) {
     clearTimeout(timer);
     timer = setTimeout(refresh, 300);
   };
+  undoHistory(ta);
   wrap.append(ta, pv);
   article.appendChild(formatBar(ta));
   article.appendChild(wrap);
@@ -1496,23 +1496,79 @@ function onSearchInput() {
   if ($('search').value.trim()) searchTimer = setTimeout(searchAll, 200);
 }
 
+// ----- Undo -----
+// The editor keeps its own undo history, because browsers group typing in ways a page can't change.
+// A new step starts at each new word, after a pause, when switching between typing and deleting, when the
+// cursor has moved, and for pastes and toolbar changes. Each step is a copy of the text and the selection.
+const UNDO_PAUSE = 1500, UNDO_LIMIT = 300;
+
+function undoHistory(ta) {
+  const undo = [], redo = [];
+  const snap = () => ({ value: ta.value, start: ta.selectionStart, end: ta.selectionEnd });
+  let before = null, lastKind = '', lastTime = 0, lastEnd = -1, fresh = true;
+  const save = state => {
+    undo.push(state);
+    if (undo.length > UNDO_LIMIT) undo.shift();
+    redo.length = 0;
+  };
+  const step = back => {
+    const from = back ? undo : redo, to = back ? redo : undo;
+    if (!from.length) return;
+    to.push(snap());
+    const st = from.pop();
+    ta.value = st.value;
+    ta.setSelectionRange(st.start, st.end);
+    // Tells the editor the text changed, so the preview and draft catch up.
+    ta.dispatchEvent(new Event('input'));
+  };
+
+  ta.addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k === 'z' || k === 'y') { e.preventDefault(); step(k === 'z' && !e.shiftKey); }
+  });
+  ta.addEventListener('beforeinput', e => {
+    // Undo and Redo from the right-click menu.
+    if (e.inputType === 'historyUndo' || e.inputType === 'historyRedo') {
+      e.preventDefault();
+      step(e.inputType === 'historyUndo');
+      return;
+    }
+    before = snap();
+  });
+  ta.addEventListener('input', e => {
+    // Changes made by the page itself (toolbar, undo) have no inputType. Typing after them starts a new step.
+    if (!e.inputType || !before) { fresh = true; return; }
+    const kind = /^insert(Text|CompositionText)$/.test(e.inputType) ? 'type' : e.inputType.startsWith('delete') ? 'delete' : 'other';
+    const now = Date.now();
+    const newWord = kind === 'type' && /\S/.test(e.data || '') && /\s/.test(before.value.charAt(before.start - 1));
+    if (fresh || kind !== lastKind || kind === 'other' || newWord || now - lastTime > UNDO_PAUSE ||
+        before.start !== before.end || before.start !== lastEnd) save(before);
+    fresh = false;
+    lastKind = kind;
+    lastTime = now;
+    lastEnd = ta.selectionStart;
+    before = null;
+  });
+  // Toolbar changes call this first, so each is one step of its own.
+  ta.saveUndo = () => { save(snap()); fresh = true; };
+}
+
 // ----- Link helpers (editor toolbar) -----
 function selectedText(ta) { return ta.value.slice(ta.selectionStart, ta.selectionEnd); }
 
-// Changes part of the editor's text the way typing does, so Ctrl+Z can undo it. execCommand fires 'input'
-// itself. It is old but still the only way to keep the undo history; if it fails, the text is set directly.
+// Changes part of the editor's text as one undo step.
 function editText(ta, start, end, text) {
-  ta.focus();
-  ta.setSelectionRange(start, end);
-  if (document.execCommand(text ? 'insertText' : 'delete', false, text)) return;
+  if (ta.saveUndo) ta.saveUndo();
   ta.value = ta.value.slice(0, start) + text + ta.value.slice(end);
+  ta.focus();
   ta.setSelectionRange(start + text.length, start + text.length);
   ta.dispatchEvent(new Event('input'));
 }
 
 function replaceSelection(ta, text) { editText(ta, ta.selectionStart, ta.selectionEnd, text); }
 
-// Replaces only the part of the text that differs, so a whole-page change stays undoable and the cursor stays put.
+// Replaces only the part of the text that differs, so the cursor stays put after a whole-page change.
 function setEditorText(ta, next) {
   const old = ta.value;
   if (old === next) return;
