@@ -148,7 +148,7 @@ Theme.system.addEventListener('change', () => Theme.apply());
     <ul id="pagelist"></ul>
     <div style="padding:8px"><button id="btnNewPage" style="width:100%">+ New page</button><button id="btnDeleted" style="width:100%;margin-top:6px">Deleted pages</button></div>
     <!-- The release number. Raise it in every pull request that changes the app. -->
-    <p id="version">miniwik 1.0</p>
+    <p id="version">miniwik 1.1</p>
   </aside>
   <section id="page" class="pagearea">
     <div id="toolbar" class="toolbar"></div>
@@ -238,6 +238,11 @@ const WikiParser = (() => {
   // Page address for a title: spaces become underscores, a real underscore is kept as %5F.
   function pageHash(title) { return encodeURIComponent(title).replace(/_/g, '%5F').replace(/%20/g, '_'); }
 
+  // A heading's id, made from its text. Section links use the same function, so [[Page#Text]] finds it.
+  function sectionId(text) {
+    return 'h-' + text.replace(/\s+/g, ' ').trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '_').replace(/^_|_$/g, '');
+  }
+
   function inline(s, ctx) {
     // Files: [[File:path]] and [[Image:path]] show pictures and players; [[Media:path]] links. Other files are linked.
     s = s.replace(/\[\[(File|Image|Media):([^\]]+)\]\]/gi, (_, kind, inner) => fileMarkup(inner, ctx, kind.toLowerCase() === 'media'));
@@ -246,12 +251,19 @@ const WikiParser = (() => {
       ctx.categories.push(unesc(c).trim());
       return '';
     });
-    // Internal links: [[Target]] and [[Target|label]]. Red link if the target page does not exist.
-    s = s.replace(/\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g, (_, t, label) => {
-      const title = unesc(t).trim().replace(/_/g, ' ');
-      const shown = label ? label : esc(title);
+    // Internal links: [[Target]], [[Target|label]], [[Target#Section]] and [[#Section]] on the same page.
+    // Red link if the target page does not exist.
+    s = s.replace(/\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g, (m, t, label) => {
+      const raw = unesc(t), cut = raw.indexOf('#');
+      const title = (cut < 0 ? raw : raw.slice(0, cut)).trim().replace(/_/g, ' ');
+      const section = cut < 0 ? '' : raw.slice(cut + 1).trim().replace(/_/g, ' ');
+      if (!title && !section) return m;
+      // A section of this page scrolls like the contents box, so it also works in the editor's preview.
+      if (!title) return hold(`<a class="toclink" href="#${esc(sectionId(section))}">`, ctx) + (label || esc(section)) + '</a>';
+      const shown = label ? label : esc(section ? title + ' § ' + section : title);
       const missing = ctx.exists && !ctx.exists(title);
-      return hold(`<a href="#/${pageHash(title)}"${missing ? ' class="new"' : ''}>`, ctx) + shown + '</a>';
+      const href = '#/' + pageHash(title) + (section ? '#' + pageHash(section) : '');
+      return hold(`<a href="${href}"${missing ? ' class="new"' : ''}>`, ctx) + shown + '</a>';
     });
     // External links with optional label: [http://url label] -> numbered when unlabelled.
     // Addresses stop at a placeholder, so a held tag can never end up inside an attribute.
@@ -275,7 +287,7 @@ const WikiParser = (() => {
   function heading(level, content, ctx) {
     const text = unesc(content.replace(/\u0001(\d+)\u0001/g, (_, n) => ctx.stash[n]).replace(/<[^>]*>/g, ''))
       .replace(/\s+/g, ' ').trim();
-    const base = 'h-' + text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '_').replace(/^_|_$/g, '');
+    const base = sectionId(text);
     let id = base;
     for (let n = 2; ctx.headings.some(h => h.id === id); n++) id = base + '_' + n;
     ctx.headings.push({ level, id, text });
@@ -519,7 +531,7 @@ const WikiParser = (() => {
     return 'file';
   }
 
-  return { render, esc, unesc, fileKind, pageHash };
+  return { render, esc, unesc, fileKind, pageHash, sectionId };
 })();
 // PARSER-END
 // ---------- App ----------
@@ -653,10 +665,23 @@ function newFileName(title) {
 }
 
 // ----- Routing and rendering -----
-function currentFromHash() {
-  let h = location.hash.replace(/^#\/?/, '').replace(/_/g, ' ');
-  try { h = decodeURIComponent(h); } catch (e) {}
-  return h.trim() || DEFAULT_PAGE;
+// The address is #/Page_name, or #/Page_name#Section for a link to a section. A # in a title is written %23.
+function hashParts() {
+  const h = location.hash.replace(/^#\/?/, ''), cut = h.indexOf('#');
+  const dec = s => {
+    s = s.replace(/_/g, ' ');
+    try { s = decodeURIComponent(s); } catch (e) {}
+    return s.trim();
+  };
+  return { title: dec(cut < 0 ? h : h.slice(0, cut)) || DEFAULT_PAGE, section: cut < 0 ? '' : dec(h.slice(cut + 1)) };
+}
+function currentFromHash() { return hashParts().title; }
+
+// After a link such as [[Page#Section]], scrolls to that heading. A missing section leaves the page at the top.
+function scrollToSection() {
+  const { section } = hashParts();
+  const target = section && document.getElementById(WikiParser.sectionId(section));
+  if (target && $('article').contains(target)) target.scrollIntoView();
 }
 function go(title) { location.hash = '#/' + WikiParser.pageHash(title); }
 
@@ -673,6 +698,7 @@ async function route() {
   state.current = title;
   await showPage();
   renderList();
+  if (!state.editing) scrollToSection();
 }
 
 function renderList() {
@@ -1093,6 +1119,7 @@ function newPage() {
   if (READ_ONLY) return;
   const t = (prompt('New page title:') || '').trim();
   if (!t) return;
+  if (t.includes('#')) { alert(NO_HASH); return; }
   if (has(t)) { go(t); return; }
   if (!okToDiscard()) return;
   // Open the editor straight away, rather than showing the "Create page" screen.
@@ -1599,18 +1626,22 @@ function formatBar(ta) {
 }
 
 // ----- Rename -----
-// Matches [[Title]] and [[Title|label]], treating spaces and underscores alike.
+// In a link, # starts a section name, so a page title can't contain one.
+const NO_HASH = 'A page name can\'t contain #, because # is used for links to a section of a page.';
+
+// Matches [[Title]], [[Title|label]], [[Title#Section]] and [[Title#Section|label]], treating spaces and
+// underscores alike.
 function linkPattern(title) {
   const body = title.trim().split(/[ _]+/)
     .map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
     .join('[ _]+');
-  return new RegExp('\\[\\[\\s*' + body + '\\s*(\\|[^\\]]*)?\\]\\]', 'g');
+  return new RegExp('\\[\\[\\s*' + body + '\\s*(#[^\\]|]*)?(\\|[^\\]]*)?\\]\\]', 'g');
 }
 
 // Rewrites links outside <nowiki>, <pre> and space-indented lines, so code examples are left alone.
 function replaceLinks(content, pattern, nt) {
   return content.split(/(<nowiki>[\s\S]*?<\/nowiki>|<pre>[\s\S]*?<\/pre>|^ .*$)/gim)
-    .map((part, i) => i % 2 ? part : part.replace(pattern, (m, pipe) => `[[${nt}${pipe || ''}]]`))
+    .map((part, i) => i % 2 ? part : part.replace(pattern, (m, section, pipe) => `[[${nt}${section || ''}${pipe || ''}]]`))
     .join('');
 }
 
@@ -1620,6 +1651,7 @@ async function renamePage() {
   if (!has(old)) return;
   const nt = (prompt(`Rename "${old}" to:`, old) || '').trim();
   if (!nt || nt === old) return;
+  if (nt.includes('#')) { alert(NO_HASH); return; }
   if (has(nt)) { alert(`A page called "${nt}" already exists.`); return; }
   if (!okToDiscard('Rename will discard unsaved edits to this page. Continue?')) return;
   state.editing = false;

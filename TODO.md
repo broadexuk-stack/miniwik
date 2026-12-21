@@ -1,7 +1,6 @@
 # To do
 
 - [ ] **Paste or drag pictures into the editor.** Save the picture into `files/` and insert the markup. Needs a connected folder (Chrome or Edge); explain that in other browsers. Never overwrite an existing file.
-- [ ] **Links to a section**, such as `[[Wiki Help#Saving]]` and `[[#Saving]]`. Headings already have ids. Renaming a page must update these links too, and the "not supported" line in Wiki Help needs to go.
 - [ ] **What links here.** List the pages that link to the current one, built on the fly like the category pages.
 - [ ] **Recent changes.** List pages newest first, using the dates already in `contents.js`.
 - [ ] **Wanted pages.** List every link to a page that doesn't exist yet, and where it is used.
@@ -10,6 +9,7 @@
 
 ## Done
 
+- [x] **Links to a section.** `[[Wiki Help#Saving]]` and `[[#Saving]]` open the page at that heading. Renaming a page updates them too, and page names can no longer contain #.
 - [x] **Protect unsaved typing.** Warns before the tab closes, and keeps a draft that can be restored. Also fixed: choosing a folder while editing could save the text into Main Page.
 - [x] **Play video and audio on the page.** `[[File:clip.mp4]]` and `[[File:song.mp3]]` show a player; `[[Media:...]]` still gives a link.
 - [x] **Sortable table columns.** `class="wikitable sortable"`, with MediaWiki's `unsortable` and `sortbottom`.
