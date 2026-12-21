@@ -148,7 +148,7 @@ Theme.system.addEventListener('change', () => Theme.apply());
     <ul id="pagelist"></ul>
     <div style="padding:8px"><button id="btnNewPage" style="width:100%">+ New page</button><button id="btnDeleted" style="width:100%;margin-top:6px">Deleted pages</button></div>
     <!-- The release number. Raise it in every pull request that changes the app. -->
-    <p id="version">miniwik 1.1</p>
+    <p id="version">miniwik 1.2</p>
   </aside>
   <section id="page" class="pagearea">
     <div id="toolbar" class="toolbar"></div>
@@ -886,7 +886,15 @@ function showEditor(seq) {
     makeSortable(pv);
     setLook(pv, r);
   };
-  ta.oninput = () => { state.editDirty = true; saveDraft(t, ta.value, base); refresh(); };
+  // The preview waits for a pause in typing, rather than being redrawn on every key press.
+  let timer = 0;
+  ta.oninput = () => {
+    state.editDirty = true;
+    saveDraft(t, ta.value, base);
+    clearTimeout(timer);
+    timer = setTimeout(refresh, 300);
+  };
+  undoHistory(ta);
   wrap.append(ta, pv);
   article.appendChild(formatBar(ta));
   article.appendChild(wrap);
@@ -992,8 +1000,7 @@ function pickPageColours(ta) {
   };
   const bg = input('Background', hex(now.backgroundColor)), fg = input('Text', hex(now.color));
   const use = (...colours) => {
-    ta.value = setPageColours(ta.value, ...colours);
-    ta.dispatchEvent(new Event('input'));
+    setEditorText(ta, setPageColours(ta.value, ...colours));
     close();
     ta.focus();
   };
@@ -1489,20 +1496,94 @@ function onSearchInput() {
   if ($('search').value.trim()) searchTimer = setTimeout(searchAll, 200);
 }
 
+// ----- Undo -----
+// The editor keeps its own undo history, because browsers group typing in ways a page can't change.
+// A new step starts at each new word, after a pause, when switching between typing and deleting, when the
+// cursor has moved, and for pastes and toolbar changes. Each step is a copy of the text and the selection.
+const UNDO_PAUSE = 1500, UNDO_LIMIT = 300;
+
+function undoHistory(ta) {
+  const undo = [], redo = [];
+  const snap = () => ({ value: ta.value, start: ta.selectionStart, end: ta.selectionEnd });
+  let before = null, lastKind = '', lastTime = 0, lastEnd = -1, fresh = true;
+  const save = state => {
+    undo.push(state);
+    if (undo.length > UNDO_LIMIT) undo.shift();
+    redo.length = 0;
+  };
+  const step = back => {
+    const from = back ? undo : redo, to = back ? redo : undo;
+    if (!from.length) return;
+    to.push(snap());
+    const st = from.pop();
+    ta.value = st.value;
+    ta.setSelectionRange(st.start, st.end);
+    // Tells the editor the text changed, so the preview and draft catch up.
+    ta.dispatchEvent(new Event('input'));
+  };
+
+  ta.addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k === 'z' || k === 'y') { e.preventDefault(); step(k === 'z' && !e.shiftKey); }
+  });
+  ta.addEventListener('beforeinput', e => {
+    // Undo and Redo from the right-click menu.
+    if (e.inputType === 'historyUndo' || e.inputType === 'historyRedo') {
+      e.preventDefault();
+      step(e.inputType === 'historyUndo');
+      return;
+    }
+    before = snap();
+  });
+  ta.addEventListener('input', e => {
+    // Changes made by the page itself (toolbar, undo) have no inputType. Typing after them starts a new step.
+    if (!e.inputType || !before) { fresh = true; return; }
+    const kind = /^insert(Text|CompositionText)$/.test(e.inputType) ? 'type' : e.inputType.startsWith('delete') ? 'delete' : 'other';
+    const now = Date.now();
+    const newWord = kind === 'type' && /\S/.test(e.data || '') && /\s/.test(before.value.charAt(before.start - 1));
+    if (fresh || kind !== lastKind || kind === 'other' || newWord || now - lastTime > UNDO_PAUSE ||
+        before.start !== before.end || before.start !== lastEnd) save(before);
+    fresh = false;
+    lastKind = kind;
+    lastTime = now;
+    lastEnd = ta.selectionStart;
+    before = null;
+  });
+  // Toolbar changes call this first, so each is one step of its own.
+  ta.saveUndo = () => { save(snap()); fresh = true; };
+}
+
 // ----- Link helpers (editor toolbar) -----
 function selectedText(ta) { return ta.value.slice(ta.selectionStart, ta.selectionEnd); }
 
-function replaceSelection(ta, text) {
-  const s = ta.selectionStart, e = ta.selectionEnd;
-  ta.value = ta.value.slice(0, s) + text + ta.value.slice(e);
+// Changes part of the editor's text as one undo step.
+function editText(ta, start, end, text) {
+  if (ta.saveUndo) ta.saveUndo();
+  ta.value = ta.value.slice(0, start) + text + ta.value.slice(end);
   ta.focus();
-  ta.setSelectionRange(s + text.length, s + text.length);
+  ta.setSelectionRange(start + text.length, start + text.length);
   ta.dispatchEvent(new Event('input'));
 }
 
+function replaceSelection(ta, text) { editText(ta, ta.selectionStart, ta.selectionEnd, text); }
+
+// Replaces only the part of the text that differs, so the cursor stays put after a whole-page change.
+function setEditorText(ta, next) {
+  const old = ta.value;
+  if (old === next) return;
+  let a = 0, b = 0;
+  while (a < old.length && a < next.length && old[a] === next[a]) a++;
+  while (b < old.length - a && b < next.length - a && old[old.length - 1 - b] === next[next.length - 1 - b]) b++;
+  editText(ta, a, old.length - b, next.slice(a, next.length - b));
+}
+
 function wrapSelection(ta, before, after, placeholder) {
-  const sel = selectedText(ta) || placeholder;
-  replaceSelection(ta, before + sel + after);
+  const sel = selectedText(ta);
+  const start = ta.selectionStart + before.length;
+  replaceSelection(ta, before + (sel || placeholder) + after);
+  // With nothing selected, the placeholder is selected so that typing replaces it.
+  if (!sel) ta.setSelectionRange(start, start + placeholder.length);
 }
 
 // A searchable list that also accepts typed text. Resolves to the chosen text, or null if cancelled.
@@ -1587,19 +1668,39 @@ async function pickFile(title, mediaOnly) {
   return path;
 }
 
+// Macs use Cmd where other computers use Ctrl.
+const MOD_KEY = /Mac|iPhone|iPad/.test(navigator.userAgent) ? 'Cmd' : 'Ctrl';
+
 function formatBar(ta) {
+  const bold = () => wrapSelection(ta, "'''", "'''", 'bold');
+  const italic = () => wrapSelection(ta, "''", "''", 'italic');
+  const pageLink = async () => {
+    const sel = selectedText(ta);
+    const t = ((await pickFrom('Link to which page?', Object.keys(state.index.pages).sort(), 'Type a page name or pick one')) || '').trim();
+    // Back to the editor either way, so typing can carry on.
+    if (!t) { ta.focus(); return; }
+    replaceSelection(ta, sel && sel !== t ? `[[${t}|${sel}]]` : `[[${t}]]`);
+  };
+  const keys = { b: bold, i: italic, k: pageLink };
+  ta.addEventListener('keydown', e => {
+    const fn = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && keys[e.key.toLowerCase()];
+    if (!fn) return;
+    e.preventDefault();
+    fn();
+  });
+  const keyed = (label, key, fn) => {
+    const b = btn(label, fn);
+    b.title = `${label} (${MOD_KEY}+${key})`;
+    return b;
+  };
+
   const bar = document.createElement('div');
   bar.className = 'toolbar fmtbar';
   bar.append(
-    btn('Bold', () => wrapSelection(ta, "'''", "'''", 'bold')),
-    btn('Italic', () => wrapSelection(ta, "''", "''", 'italic')),
+    keyed('Bold', 'B', bold),
+    keyed('Italic', 'I', italic),
     btn('Heading', () => wrapSelection(ta, '\n== ', ' ==\n', 'Heading')),
-    btn('Page link', async () => {
-      const sel = selectedText(ta);
-      const t = ((await pickFrom('Link to which page?', Object.keys(state.index.pages).sort(), 'Type a page name or pick one')) || '').trim();
-      if (!t) return;
-      replaceSelection(ta, sel && sel !== t ? `[[${t}|${sel}]]` : `[[${t}]]`);
-    }),
+    keyed('Page link', 'K', pageLink),
     btn('Web link', async () => {
       const sel = selectedText(ta);
       const url = ((await pickFrom('Web address', [], 'https://…')) || '').trim();
