@@ -27,6 +27,7 @@ aside input{margin:8px;padding:6px 8px;border:1px solid var(--line);border-radiu
 #pagelist li{padding:4px 12px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #pagelist li:hover{background:var(--hover)}
 #pagelist li.active{background:var(--active);font-weight:600}
+#version{margin:0;padding:0 8px 8px;text-align:center;font-size:12px;color:var(--muted)}
 section{flex:1;overflow:auto;min-width:0;padding:16px 28px}
 #article h1,#article h2,#article h3{font-family:Georgia,"Times New Roman",serif;font-weight:normal;border-bottom:1px solid var(--line);margin:1.2em 0 .4em}
 #article h1{font-size:1.8em}
@@ -87,7 +88,7 @@ body>.overlay{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;ali
 .lbody .snip{white-space:normal}
 .edit-btn{font-size:12px;padding:1px 6px;flex:none}
 .nolist aside{display:none}
-@media (max-width:700px){.main{flex-direction:column}aside{width:auto;max-height:35vh}.editor{grid-template-columns:1fr}}
+@media (max-width:700px){.main{flex-direction:column}aside{width:auto;max-height:calc(35vh + 28px)}.editor{grid-template-columns:1fr}}
 @media screen{.pagearea{background:var(--page-bg,var(--bg));color:var(--page-fg,var(--fg))}}
 @media print{
 html,body{height:auto}
@@ -146,6 +147,8 @@ Theme.system.addEventListener('change', () => Theme.apply());
     <input id="search" type="search" placeholder="Search all pages…">
     <ul id="pagelist"></ul>
     <div style="padding:8px"><button id="btnNewPage" style="width:100%">+ New page</button><button id="btnDeleted" style="width:100%;margin-top:6px">Deleted pages</button></div>
+    <!-- The release number. Raise it in every pull request that changes the app. -->
+    <p id="version">miniwik 1.0</p>
   </aside>
   <section id="page" class="pagearea">
     <div id="toolbar" class="toolbar"></div>
