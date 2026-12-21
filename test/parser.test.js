@@ -22,6 +22,31 @@ test('page links, with missing pages marked', () => {
   assert.equal(html('[[Nowhere]]', opts), '<p><a href="#/Nowhere" class="new">Nowhere</a></p>');
 });
 
+test('links to a section', () => {
+  const opts = { exists: t => t === 'Wiki Help' };
+  assert.equal(html('[[Wiki Help#Saving]]', opts), '<p><a href="#/Wiki_Help#Saving">Wiki Help: Saving</a></p>');
+  assert.equal(html('[[Wiki Help#Tables & lists|tables]]', opts),
+    '<p><a href="#/Wiki_Help#Tables_%26_lists">tables</a></p>');
+  assert.equal(html('[[Nowhere#Top]]', opts), '<p><a href="#/Nowhere#Top" class="new">Nowhere: Top</a></p>');
+  // A section of the same page scrolls like the contents box, and is never a red link.
+  assert.equal(html('[[#Page colours]]', opts), '<p><a class="toclink" href="#h-page_colours">Page colours</a></p>');
+  assert.equal(html('[[#Saving|see below]]'), '<p><a class="toclink" href="#h-saving">see below</a></p>');
+  assert.equal(html('[[#]]'), '<p>[[#]]</p>');
+});
+
+test('section links find the heading they name', () => {
+  const r = WikiParser.render('== Saving ==\n== Saving ==\n== Tables & lists ==');
+  assert.deepEqual(r.headings.map(h => h.id), ['h-saving', 'h-saving_2', 'h-tables_lists']);
+  assert.equal(WikiParser.sectionId('Saving'), 'h-saving');
+  assert.equal(WikiParser.sectionId('saving 2'), 'h-saving_2');
+  assert.equal(WikiParser.sectionId('Tables & lists'), 'h-tables_lists');
+});
+
+test('section links cannot break out of the address', () => {
+  assert.match(html('[[Page#"><i>x]]'), /^<p><a href="#\/Page#%22%3E%3Ci%3Ex">/);
+  assert.doesNotMatch(html('[[#"onmouseover="x]]'), /onmouseover="/);
+});
+
 test('external links', () => {
   assert.match(html('[https://example.com Site]'), /<a href="https:\/\/example\.com"[^>]*>Site<\/a>/);
   assert.match(html('[https://example.com]'), />\[1\]<\/a>/);
