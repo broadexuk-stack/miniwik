@@ -148,7 +148,7 @@ Theme.system.addEventListener('change', () => Theme.apply());
     <ul id="pagelist"></ul>
     <div style="padding:8px"><button id="btnNewPage" style="width:100%">+ New page</button><button id="btnDeleted" style="width:100%;margin-top:6px">Deleted pages</button></div>
     <!-- The release number. Raise it in every pull request that changes the app. -->
-    <p id="version">miniwik 1.1</p>
+    <p id="version">miniwik 1.2</p>
   </aside>
   <section id="page" class="pagearea">
     <div id="toolbar" class="toolbar"></div>
@@ -992,8 +992,7 @@ function pickPageColours(ta) {
   };
   const bg = input('Background', hex(now.backgroundColor)), fg = input('Text', hex(now.color));
   const use = (...colours) => {
-    ta.value = setPageColours(ta.value, ...colours);
-    ta.dispatchEvent(new Event('input'));
+    setEditorText(ta, setPageColours(ta.value, ...colours));
     close();
     ta.focus();
   };
@@ -1492,17 +1491,35 @@ function onSearchInput() {
 // ----- Link helpers (editor toolbar) -----
 function selectedText(ta) { return ta.value.slice(ta.selectionStart, ta.selectionEnd); }
 
-function replaceSelection(ta, text) {
-  const s = ta.selectionStart, e = ta.selectionEnd;
-  ta.value = ta.value.slice(0, s) + text + ta.value.slice(e);
+// Changes part of the editor's text the way typing does, so Ctrl+Z can undo it. execCommand fires 'input'
+// itself. It is old but still the only way to keep the undo history; if it fails, the text is set directly.
+function editText(ta, start, end, text) {
   ta.focus();
-  ta.setSelectionRange(s + text.length, s + text.length);
+  ta.setSelectionRange(start, end);
+  if (document.execCommand(text ? 'insertText' : 'delete', false, text)) return;
+  ta.value = ta.value.slice(0, start) + text + ta.value.slice(end);
+  ta.setSelectionRange(start + text.length, start + text.length);
   ta.dispatchEvent(new Event('input'));
 }
 
+function replaceSelection(ta, text) { editText(ta, ta.selectionStart, ta.selectionEnd, text); }
+
+// Replaces only the part of the text that differs, so a whole-page change stays undoable and the cursor stays put.
+function setEditorText(ta, next) {
+  const old = ta.value;
+  if (old === next) return;
+  let a = 0, b = 0;
+  while (a < old.length && a < next.length && old[a] === next[a]) a++;
+  while (b < old.length - a && b < next.length - a && old[old.length - 1 - b] === next[next.length - 1 - b]) b++;
+  editText(ta, a, old.length - b, next.slice(a, next.length - b));
+}
+
 function wrapSelection(ta, before, after, placeholder) {
-  const sel = selectedText(ta) || placeholder;
-  replaceSelection(ta, before + sel + after);
+  const sel = selectedText(ta);
+  const start = ta.selectionStart + before.length;
+  replaceSelection(ta, before + (sel || placeholder) + after);
+  // With nothing selected, the placeholder is selected so that typing replaces it.
+  if (!sel) ta.setSelectionRange(start, start + placeholder.length);
 }
 
 // A searchable list that also accepts typed text. Resolves to the chosen text, or null if cancelled.
@@ -1587,19 +1604,39 @@ async function pickFile(title, mediaOnly) {
   return path;
 }
 
+// Macs use Cmd where other computers use Ctrl.
+const MOD_KEY = /Mac|iPhone|iPad/.test(navigator.userAgent) ? 'Cmd' : 'Ctrl';
+
 function formatBar(ta) {
+  const bold = () => wrapSelection(ta, "'''", "'''", 'bold');
+  const italic = () => wrapSelection(ta, "''", "''", 'italic');
+  const pageLink = async () => {
+    const sel = selectedText(ta);
+    const t = ((await pickFrom('Link to which page?', Object.keys(state.index.pages).sort(), 'Type a page name or pick one')) || '').trim();
+    // Back to the editor either way, so typing can carry on.
+    if (!t) { ta.focus(); return; }
+    replaceSelection(ta, sel && sel !== t ? `[[${t}|${sel}]]` : `[[${t}]]`);
+  };
+  const keys = { b: bold, i: italic, k: pageLink };
+  ta.addEventListener('keydown', e => {
+    const fn = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && keys[e.key.toLowerCase()];
+    if (!fn) return;
+    e.preventDefault();
+    fn();
+  });
+  const keyed = (label, key, fn) => {
+    const b = btn(label, fn);
+    b.title = `${label} (${MOD_KEY}+${key})`;
+    return b;
+  };
+
   const bar = document.createElement('div');
   bar.className = 'toolbar fmtbar';
   bar.append(
-    btn('Bold', () => wrapSelection(ta, "'''", "'''", 'bold')),
-    btn('Italic', () => wrapSelection(ta, "''", "''", 'italic')),
+    keyed('Bold', 'B', bold),
+    keyed('Italic', 'I', italic),
     btn('Heading', () => wrapSelection(ta, '\n== ', ' ==\n', 'Heading')),
-    btn('Page link', async () => {
-      const sel = selectedText(ta);
-      const t = ((await pickFrom('Link to which page?', Object.keys(state.index.pages).sort(), 'Type a page name or pick one')) || '').trim();
-      if (!t) return;
-      replaceSelection(ta, sel && sel !== t ? `[[${t}|${sel}]]` : `[[${t}]]`);
-    }),
+    keyed('Page link', 'K', pageLink),
     btn('Web link', async () => {
       const sel = selectedText(ta);
       const url = ((await pickFrom('Web address', [], 'https://…')) || '').trim();
