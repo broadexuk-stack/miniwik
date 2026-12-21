@@ -24,10 +24,10 @@ test('page links, with missing pages marked', () => {
 
 test('links to a section', () => {
   const opts = { exists: t => t === 'Wiki Help' };
-  assert.equal(html('[[Wiki Help#Saving]]', opts), '<p><a href="#/Wiki_Help#Saving">Wiki Help § Saving</a></p>');
+  assert.equal(html('[[Wiki Help#Saving]]', opts), '<p><a href="#/Wiki_Help#Saving">Wiki Help: Saving</a></p>');
   assert.equal(html('[[Wiki Help#Tables & lists|tables]]', opts),
     '<p><a href="#/Wiki_Help#Tables_%26_lists">tables</a></p>');
-  assert.equal(html('[[Nowhere#Top]]', opts), '<p><a href="#/Nowhere#Top" class="new">Nowhere § Top</a></p>');
+  assert.equal(html('[[Nowhere#Top]]', opts), '<p><a href="#/Nowhere#Top" class="new">Nowhere: Top</a></p>');
   // A section of the same page scrolls like the contents box, and is never a red link.
   assert.equal(html('[[#Page colours]]', opts), '<p><a class="toclink" href="#h-page_colours">Page colours</a></p>');
   assert.equal(html('[[#Saving|see below]]'), '<p><a class="toclink" href="#h-saving">see below</a></p>');

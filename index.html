@@ -260,7 +260,7 @@ const WikiParser = (() => {
       if (!title && !section) return m;
       // A section of this page scrolls like the contents box, so it also works in the editor's preview.
       if (!title) return hold(`<a class="toclink" href="#${esc(sectionId(section))}">`, ctx) + (label || esc(section)) + '</a>';
-      const shown = label ? label : esc(section ? title + ' § ' + section : title);
+      const shown = label ? label : esc(section ? title + ': ' + section : title);
       const missing = ctx.exists && !ctx.exists(title);
       const href = '#/' + pageHash(title) + (section ? '#' + pageHash(section) : '');
       return hold(`<a href="${href}"${missing ? ' class="new"' : ''}>`, ctx) + shown + '</a>';
