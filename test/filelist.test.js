@@ -2,9 +2,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { between, WikiParser } = require('./load.js');
 
-const { listableFiles, fileTitle, catalogueText, galleryText, setFileLists } = new Function('WikiParser',
+const { listableFiles, fileTitle, catalogueText, galleryText, setFileLists, jpegDetails } = new Function('WikiParser',
   between('// ----- File lists -----', '// Every file inside a folder') +
-  '\nreturn { listableFiles, fileTitle, catalogueText, galleryText, setFileLists };')(WikiParser);
+  '\nreturn { listableFiles, fileTitle, catalogueText, galleryText, setFileLists, jpegDetails };')(WikiParser);
 
 const html = src => WikiParser.render(src).html;
 const WHEN = '2026-12-23T14:05:00.000Z';
@@ -88,13 +88,13 @@ test('updating replaces an old list, and leaves other folders and examples alone
 test('a gallery shows each picture as a thumbnail that opens it', () => {
   const out = html('<gallery>\nFile:Photos/a b.jpg|A beach\nPhotos/%5Bold%5D/c.png\nPhotos/notes.pdf|not a picture\n../x.jpg\n</gallery>');
   assert.equal(out, '<div class="gallery">' +
-    '<figure><a href="files/Photos/a%20b.jpg" target="_blank" rel="noopener noreferrer"><img src="files/Photos/a%20b.jpg" alt="A beach" loading="lazy"></a><figcaption>A beach</figcaption></figure>' +
+    '<figure><a href="files/Photos/a%20b.jpg" target="_blank" rel="noopener noreferrer"><img src="files/Photos/a%20b.jpg" alt="A beach" loading="lazy"></a><figcaption><span>A beach</span></figcaption></figure>' +
     '<figure><a href="files/Photos/%5Bold%5D/c.png" target="_blank" rel="noopener noreferrer"><img src="files/Photos/%5Bold%5D/c.png" alt="c.png" loading="lazy"></a></figure></div>');
 });
 
 test('gallery captions are plain text and cannot break out', () => {
   const out = html("<gallery>\na.jpg|<b onclick=x>'''hi'''</b> \"q\"\n</gallery>");
-  assert.match(out, /<figcaption>&lt;b onclick=x&gt;'''hi'''&lt;\/b&gt; &quot;q&quot;<\/figcaption>/);
+  assert.match(out, /<figcaption><span>&lt;b onclick=x&gt;'''hi'''&lt;\/b&gt; &quot;q&quot;<\/span><\/figcaption>/);
   assert.match(out, /alt="&lt;b onclick=x&gt;'''hi'''&lt;\/b&gt; &quot;q&quot;"/);
   assert.equal(html('<nowiki><gallery>a.jpg</gallery></nowiki>'), '<p>&lt;gallery&gt;a.jpg&lt;/gallery&gt;</p>');
 });
@@ -112,4 +112,88 @@ test('updating a gallery leaves catalogues of the same folder alone, and the oth
   assert.match(g, /^\{\{Image:Photos\|updated=[^}]+\}\}\n<gallery>\nPhotos\/a\.jpg\|a\n<\/gallery>\n\{\{\/Image\}\}\n\{\{Files:Photos\}\}\n\{\{\/Files\}\}$/);
   const c = setFileLists(page, 'files', 'Photos', files('a.jpg'), [], WHEN);
   assert.ok(c.startsWith('{{Image:Photos}}\n{{/Image}}\n{{Files:Photos|updated='));
+});
+
+// Builds the start of a JPEG holding the given EXIF tags, XMP text and IPTC caption.
+function jpeg({ tags = [], exifTags = [], little = true, xmp, iptc } = {}) {
+  const seg = (marker, body) => [0xFF, marker, (body.length + 2) >> 8, (body.length + 2) & 255, ...body];
+  const bytes = s => [...Buffer.from(s, 'utf8')];
+  const u16 = n => little ? [n & 255, n >> 8] : [n >> 8, n & 255];
+  const u32 = n => little ? [n & 255, n >> 8 & 255, n >> 16 & 255, n >>> 24] : [n >>> 24, n >> 16 & 255, n >> 8 & 255, n & 255];
+  const out = [0xFF, 0xD8];
+  if (tags.length || exifTags.length) {
+    // IFD0 holds tags, plus a pointer (0x8769) to a second list holding exifTags.
+    const all = exifTags.length ? [...tags, { tag: 0x8769, type: 4, pointer: true }] : tags;
+    const size = list => 2 + list.length * 12 + 4 + list.reduce((n, t) => n + (t.value && t.value.length > 4 ? t.value.length : 0), 0);
+    const ifd = (list, at, next) => {
+      const entries = [], data = [];
+      let free = at + 2 + list.length * 12 + 4;
+      for (const t of list) {
+        const value = t.pointer ? u32(next) : t.value;
+        entries.push(...u16(t.tag), ...u16(t.type), ...u32(t.pointer ? 1 : value.length));
+        if (value.length <= 4) entries.push(...value, ...Array(4 - value.length).fill(0));
+        else { entries.push(...u32(free)); data.push(...value); free += value.length; }
+      }
+      return [...u16(list.length), ...entries, ...u32(0), ...data];
+    };
+    const second = 8 + size(all);
+    const tiff = [...(little ? [0x49, 0x49] : [0x4D, 0x4D]), ...u16(42), ...u32(8), ...ifd(all, 8, second),
+      ...(exifTags.length ? ifd(exifTags, second, 0) : [])];
+    out.push(...seg(0xE1, [...bytes('Exif\0\0'), ...tiff]));
+  }
+  if (xmp) out.push(...seg(0xE1, [...bytes('http://ns.adobe.com/xap/1.0/\0'), ...bytes(xmp)]));
+  if (iptc) {
+    const text = bytes(iptc);
+    out.push(...seg(0xED, [...bytes('Photoshop 3.0\0'), ...bytes('8BIM'), 0x04, 0x04, 0, 0, 0, 0, 0, text.length + 5,
+      0x1C, 2, 120, text.length >> 8, text.length & 255, ...text]));
+  }
+  out.push(0xFF, 0xDA, 0, 2);
+  return new Uint8Array(out).buffer;
+}
+const utf16 = s => [...Buffer.from(s + '\0', 'utf16le')];
+const ascii = s => [...Buffer.from(s + '\0', 'latin1')];
+const caption = buf => jpegDetails(buf).caption;
+
+test('Windows Explorer captions are read from a JPEG, Title first', () => {
+  assert.equal(caption(jpeg({ tags: [
+    { tag: 0x9C9C, type: 1, value: utf16('A comment') },
+    { tag: 0x9C9F, type: 1, value: utf16('A subject') },
+    { tag: 0x9C9B, type: 1, value: utf16('Sunset over the bay – Ålesund') },
+  ] })), 'Sunset over the bay – Ålesund');
+  assert.equal(caption(jpeg({ tags: [{ tag: 0x9C9C, type: 1, value: utf16('Only a comment') }] })), 'Only a comment');
+  assert.equal(caption(jpeg({ little: false, tags: [{ tag: 0x010E, type: 2, value: ascii('Big-endian description') }] })), 'Big-endian description');
+});
+
+test('camera text is ignored, and photo program captions are used when Windows ones are missing', () => {
+  assert.equal(caption(jpeg({ tags: [{ tag: 0x010E, type: 2, value: ascii('OLYMPUS DIGITAL CAMERA         ') }] })), '');
+  assert.equal(caption(jpeg({ xmp: '<x:xmpmeta><dc:description><rdf:Alt><rdf:li xml:lang="x-default">Fish &amp; chips</rdf:li></rdf:Alt></dc:description></x:xmpmeta>' })), 'Fish & chips');
+  assert.equal(caption(jpeg({ iptc: 'An IPTC caption' })), 'An IPTC caption');
+});
+
+test('files without a caption, or that are not JPEGs, give no caption', () => {
+  assert.equal(caption(jpeg()), '');
+  assert.equal(caption(new Uint8Array([0x89, 0x50, 0x4E, 0x47]).buffer), '');
+  assert.equal(caption(jpeg({ tags: [{ tag: 0x9C9B, type: 1, value: utf16('Cut short') }] }).slice(0, 30)), '');
+});
+
+test('a gallery uses stored captions, and the file name when there is none', () => {
+  const list = [{ path: 'beach_day.jpg', size: 0, caption: 'Our day at the beach' }, { path: 'lake-view.jpg', size: 0 }];
+  assert.equal(galleryText('Photos', list, WHEN),
+    `{{Image:Photos|updated=${WHEN}}}\n<gallery>\nPhotos/beach_day.jpg|Our day at the beach\nPhotos/lake-view.jpg|lake view\n</gallery>\n{{/Image}}`);
+});
+
+test('the date taken is read from where cameras keep it', () => {
+  const photo = jpeg({ tags: [{ tag: 0x9C9B, type: 1, value: utf16('Beach') }], exifTags: [{ tag: 0x9003, type: 2, value: ascii('2024:08:14 15:30:00') }] });
+  assert.deepEqual(jpegDetails(photo), { caption: 'Beach', date: '14 August 2024' });
+  const big = jpeg({ little: false, exifTags: [{ tag: 0x9004, type: 2, value: ascii('2019:01:05 09:00:00') }] });
+  assert.deepEqual(jpegDetails(big), { caption: '', date: '5 January 2019' });
+  assert.equal(jpegDetails(jpeg({ exifTags: [{ tag: 0x9003, type: 2, value: ascii('0000:00:00 00:00:00') }] })).date, '');
+});
+
+test('a gallery line can carry a date, shown as a second line', () => {
+  assert.equal(galleryText('Photos', [{ path: 'a.jpg', size: 0, caption: 'Beach', date: '14 August 2024' }], WHEN),
+    `{{Image:Photos|updated=${WHEN}}}\n<gallery>\nPhotos/a.jpg|Beach|date=14 August 2024\n</gallery>\n{{/Image}}`);
+  assert.match(html('<gallery>\nPhotos/a.jpg|Beach|date=14 August 2024\n</gallery>'),
+    /alt="Beach"[^>]*><\/a><figcaption><span>Beach<\/span><span>14 August 2024<\/span><\/figcaption>/);
+  assert.match(html('<gallery>\nPhotos/a.jpg|date=1 May 2020\n</gallery>'), /alt="a\.jpg"[^>]*><\/a><figcaption><span>1 May 2020<\/span><\/figcaption>/);
 });
