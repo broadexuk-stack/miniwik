@@ -7,9 +7,9 @@
 <style>
 /* Light and dark colours. They can apply to the whole app, to the page area, or to one coloured box in a page
    (see setLook). The dark set is written twice, because the app and page area must stay light when printed. */
-:root,.on-light{color-scheme:light;--fg:#202122;--muted:#54595d;--line:#a2a9b1;--accent:#3366cc;--red:#ba0000;--side:#f6f6f6;--code:#f8f9fa;--bg:#fff;--ctl:#fff;--hover:#e8eef7;--active:#d6e4f7;--link:#0645ad;--th:#eaecf0;--soft:#eaecf0;--note:#fff8e0;--note-line:#e8d48b;--err:#fdecec;--err-line:#e6a5a5}
-.on-dark:not(.pagearea){color-scheme:dark;--fg:#eaecf0;--muted:#a2a9b1;--line:#54595d;--accent:#3366cc;--red:#ff8083;--side:#202122;--code:#27292d;--bg:#101418;--ctl:#1b1e22;--hover:#2c3440;--active:#233566;--link:#88a3e8;--th:#27292d;--soft:#3a3e43;--note:#3a3210;--note-line:#6b5c1a;--err:#3f1d1d;--err-line:#7a3b3b}
-@media screen{:root.dark,.pagearea.on-dark{color-scheme:dark;--fg:#eaecf0;--muted:#a2a9b1;--line:#54595d;--accent:#3366cc;--red:#ff8083;--side:#202122;--code:#27292d;--bg:#101418;--ctl:#1b1e22;--hover:#2c3440;--active:#233566;--link:#88a3e8;--th:#27292d;--soft:#3a3e43;--note:#3a3210;--note-line:#6b5c1a;--err:#3f1d1d;--err-line:#7a3b3b}}
+:root,.on-light{color-scheme:light;--fg:#202122;--muted:#54595d;--line:#a2a9b1;--accent:#3366cc;--red:#ba0000;--side:#f6f6f6;--code:#f8f9fa;--bg:#fff;--ctl:#fff;--hover:#e8eef7;--active:#d6e4f7;--link:#0645ad;--th:#eaecf0;--soft:#eaecf0;--note:#fff8e0;--note-line:#e8d48b;--err:#fdecec;--err-line:#e6a5a5;--shade:rgba(0,0,0,.9);--shade-fg:#fff}
+.on-dark:not(.pagearea){color-scheme:dark;--fg:#eaecf0;--muted:#a2a9b1;--line:#54595d;--accent:#3366cc;--red:#ff8083;--side:#202122;--code:#27292d;--bg:#101418;--ctl:#1b1e22;--hover:#2c3440;--active:#233566;--link:#88a3e8;--th:#27292d;--soft:#3a3e43;--note:#3a3210;--note-line:#6b5c1a;--err:#3f1d1d;--err-line:#7a3b3b;--shade:rgba(0,0,0,.9);--shade-fg:#fff}
+@media screen{:root.dark,.pagearea.on-dark{color-scheme:dark;--fg:#eaecf0;--muted:#a2a9b1;--line:#54595d;--accent:#3366cc;--red:#ff8083;--side:#202122;--code:#27292d;--bg:#101418;--ctl:#1b1e22;--hover:#2c3440;--active:#233566;--link:#88a3e8;--th:#27292d;--soft:#3a3e43;--note:#3a3210;--note-line:#6b5c1a;--err:#3f1d1d;--err-line:#7a3b3b;--shade:rgba(0,0,0,.9);--shade-fg:#fff}}
 .on-light,.on-dark{color:var(--fg)}
 *{box-sizing:border-box}
 html,body{height:100%}
@@ -37,6 +37,20 @@ section{flex:1;overflow:auto;min-width:0;padding:16px 28px}
 #article a,.catlinks a{color:var(--link);text-decoration:none}
 #article a:hover{text-decoration:underline}
 #article a.new{color:var(--red)}
+.filelist{margin:.6em 0 .2em}
+.filelist-date{margin:.3em 0 0;color:var(--muted);font-size:13px}
+.gallery{display:flex;flex-wrap:wrap;gap:10px;margin:.6em 0}
+.gallery figure{margin:0;width:160px;padding:6px;box-sizing:border-box;border:1px solid var(--soft);background:var(--code);break-inside:avoid}
+.gallery img{display:block;width:100%;height:140px;object-fit:contain}
+.lightbox{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--shade);color:var(--shade-fg)}
+.lightbox img{width:calc(100vw - 120px);height:calc(100vh - 90px);object-fit:contain}
+.lightbox p{margin:10px 0 0;font-size:14px;text-align:center}
+.lightbox button{position:absolute;background:transparent;color:var(--shade-fg);border:0;font-size:40px;line-height:1;padding:8px 14px}
+.lightbox button:hover{background:transparent;opacity:.7}
+.lightbox .lb-close{top:8px;right:8px}
+.lightbox .lb-prev{left:8px;top:50%;transform:translateY(-50%)}
+.lightbox .lb-next{right:8px;top:50%;transform:translateY(-50%)}
+.gallery figcaption{margin-top:4px;font-size:12px;line-height:1.3;color:var(--muted);text-align:center;overflow-wrap:anywhere}
 #article pre{background:var(--code);padding:8px;overflow:auto;border:1px solid var(--soft);white-space:pre-wrap}
 table.wikitable{border-collapse:collapse;margin:1em 0}
 table.wikitable td,table.wikitable th{border:1px solid var(--line);padding:4px 8px;vertical-align:top}
@@ -94,7 +108,7 @@ body>.overlay{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;ali
 html,body{height:auto}
 body,.main{display:block}
 body{font-size:11pt;line-height:1.45}
-header,aside,.toolbar,.notice,.overlay,.editor textarea,th.sorter::after{display:none!important}
+header,aside,.toolbar,.notice,.overlay,.editor textarea,th.sorter::after,.filelist button,.lightbox{display:none!important}
 section{overflow:visible;padding:0}
 .editor{display:block}
 .preview{height:auto;overflow:visible;border:0;padding:0}
@@ -148,7 +162,7 @@ Theme.system.addEventListener('change', () => Theme.apply());
     <ul id="pagelist"></ul>
     <div style="padding:8px"><button id="btnNewPage" style="width:100%">+ New page</button><button id="btnDeleted" style="width:100%;margin-top:6px">Deleted pages</button></div>
     <!-- The release number. Raise it in every pull request that changes the app. -->
-    <p id="version">miniwik 1.2</p>
+    <p id="version">miniwik 1.3</p>
   </aside>
   <section id="page" class="pagearea">
     <div id="toolbar" class="toolbar"></div>
@@ -195,11 +209,12 @@ const WikiParser = (() => {
   const webLink = (url, ctx, free) =>
     hold(`<a href="${url}"${free ? ' class="free"' : ''} target="_blank" rel="noopener noreferrer">`, ctx);
 
-  // asLink: [[Media:...]] links to videos and sounds instead of playing them. Pictures are always shown.
+  // asLink: [[Media:...]] links to the file instead of showing a picture or a player, as in MediaWiki.
   function fileMarkup(inner, ctx, asLink) {
     // inner is still HTML-escaped; the caption stays escaped, the path is decoded.
     const parts = inner.split('|');
-    const path = safePath(unesc(parts[0]).trim());
+    // [ ] and | can't be written in a link, so they may appear as %5B, %5D and %7C.
+    const path = (safePath(unesc(parts[0]).trim()) || '').replace(/%5B/gi, '[').replace(/%5D/gi, ']').replace(/%7C/gi, '|');
     if (!path) return '<span class="wfile-bad">[invalid file path]</span>';
     const name = path.split('/').pop();
     const dot = name.lastIndexOf('.');
@@ -207,7 +222,7 @@ const WikiParser = (() => {
     const src = 'files/' + path.split('/').map(encodeURIComponent).join('/');
 
     const player = asLink ? null : VIDEO_EXT.has(ext) ? 'video' : AUDIO_EXT.has(ext) ? 'audio' : null;
-    if (IMG_EXT.has(ext) || player) {
+    if ((IMG_EXT.has(ext) && !asLink) || player) {
       let width = null, align = null, thumb = false, caption = '';
       for (const o of parts.slice(1).map(x => x.trim())) {
         if (/^\d+px$/.test(o)) width = Math.min(2000, Math.max(16, parseInt(o, 10)));
@@ -233,6 +248,24 @@ const WikiParser = (() => {
     if (BLOCKED_EXT.has(ext) || !ext) return `<span class="wfile-bad">[blocked file type: ${esc(ext || 'none')}]</span>`;
     const label = parts.length > 1 && parts[1].trim() ? parts[parts.length - 1].trim() : esc(name);
     return `${webLink(src, ctx)}${label}</a>`;
+  }
+
+  // <gallery> holds one picture a line: path|caption, with the path inside files/. Each thumbnail opens the
+  // picture. Captions are plain text. Thumbnails load as they are scrolled to, as a gallery can be big.
+  function gallery(body) {
+    const items = [];
+    for (const line of body.replace(/\u0001\d+\u0001/g, '').split('\n').map(l => l.trim()).filter(Boolean)) {
+      const cut = line.indexOf('|');
+      const raw = (cut < 0 ? line : line.slice(0, cut)).trim().replace(/^(file|image):/i, '');
+      const path = (safePath(raw) || '').replace(/%5B/gi, '[').replace(/%5D/gi, ']').replace(/%7C/gi, '|');
+      if (!path || fileKind(path) !== 'image') continue;
+      const name = path.split('/').pop();
+      const caption = cut < 0 ? '' : line.slice(cut + 1).trim();
+      const src = 'files/' + path.split('/').map(encodeURIComponent).join('/');
+      items.push(`<figure><a href="${src}" target="_blank" rel="noopener noreferrer"><img src="${src}" alt="${esc(caption || name)}" loading="lazy"></a>` +
+        (caption ? `<figcaption>${esc(caption)}</figcaption>` : '') + '</figure>');
+    }
+    return `<div class="gallery">${items.join('')}</div>`;
   }
 
   // Page address for a title: spaces become underscores, a real underscore is kept as %5F.
@@ -343,6 +376,7 @@ const WikiParser = (() => {
     let text = String(src == null ? '' : src).replace(/\u0001/g, '').replace(/\r\n?/g, '\n');
     text = text.replace(/<nowiki>([\s\S]*?)<\/nowiki>/gi, (_, c) => put(esc(c), false));
     text = text.replace(/<pre>([\s\S]*?)<\/pre>/gi, (_, c) => put('<pre>' + esc(c) + '</pre>', true));
+    text = text.replace(/<gallery>([\s\S]*?)<\/gallery>/gi, (_, c) => put(gallery(c), true));
     text = text.replace(/^#REDIRECT\s*\[\[([^\]]+)\]\]/i, (_, t) => {
       ctx.redirect = t.trim().replace(/_/g, ' ');
       return '';
@@ -471,6 +505,21 @@ const WikiParser = (() => {
         inTable = true; rowOpen = false; lastCell = -1;
         continue;
       }
+
+      // {{Files:folder|updated=...}} starts a saved catalogue of a folder in files/, and {{/Files}} ends it.
+      // {{Image:folder}} ... {{/Image}} does the same for a gallery of its pictures. What is saved between them is
+      // ordinary markup. The app adds the Update list button and the date to the empty box.
+      const fl = /^\{\{(Files|Image):([^|}]*)((?:\|[^|}]*)*)\}\}$/i.exec(trimmed);
+      if (fl) {
+        flushPara(); closeList();
+        const folder = safePath(unesc(fl[2]).trim().replace(/\/+$/, ''));
+        const updated = (/\|\s*updated=([^|]*)/i.exec(fl[3]) || [])[1] || '';
+        out.push(folder
+          ? `<div class="filelist" data-kind="${fl[1].toLowerCase()}" data-folder="${esc(folder)}" data-updated="${esc(unesc(updated).trim())}"></div>`
+          : '<p><span class="wfile-bad">[invalid folder]</span></p>');
+        continue;
+      }
+      if (/^\{\{\/(Files|Image)\}\}$/i.test(trimmed)) { flushPara(); closeList(); continue; }
 
       // Headings: = H1 =, == H2 ==, ... up to six levels.
       const h = /^(={1,6})(.+?)\1\s*$/.exec(trimmed);
@@ -785,6 +834,7 @@ async function showPage() {
   const body = document.createElement('div');
   body.innerHTML = r.html;
   makeSortable(body);
+  fillFileLists(body, t);
   article.appendChild(body);
   setLook($('page'), r);
 
@@ -884,6 +934,7 @@ function showEditor(seq) {
     const r = WikiParser.render(ta.value, { exists: has });
     pv.innerHTML = r.html;
     makeSortable(pv);
+    fillFileLists(pv, null);
     setLook(pv, r);
   };
   // The preview waits for a pause in typing, rather than being redrawn on every key press.
@@ -1725,6 +1776,212 @@ function formatBar(ta) {
   );
   return bar;
 }
+
+// ----- File lists -----
+// A {{Files:folder}} ... {{/Files}} block holds a saved catalogue of a folder in files/: totals, then a table
+// for each folder inside it. {{Image:folder}} ... {{/Image}} holds a gallery of its pictures. The folder is only
+// read again when someone clicks Update list, because a big folder can be slow to read.
+const FILES_BLOCK = /^\{\{(Files|Image):([^|}\n]*)(\|[^}\n]*)?\}\}[ \t]*$(?:\n((?:(?!\{\{(?:Files|Image):)[\s\S])*?)^\{\{\/\1\}\}[ \t]*$)?/gim;
+// Windows and Mac make these in every folder.
+const SYSTEM_FILES = new Set(['thumbs.db', 'desktop.ini']);
+
+const naturally = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+// [ ] and | would end a link early, so they are written as %5B, %5D and %7C. The parser turns them back.
+const linkPath = p => p.replace(/\[/g, '%5B').replace(/\]/g, '%5D').replace(/\|/g, '%7C');
+// Text that might be read as markup is shown as it is.
+const plain = t => /[|[\]{}<>~]|''|__|^[*#:;=!-]|:\/\//.test(t) ? `<nowiki>${t.replace(/<\/nowiki>/gi, '')}</nowiki>` : t;
+
+// Which files go in the list. Each entry is { path, size }, with the path inside the folder.
+function listableFiles(entries) {
+  const ok = [], skipped = [];
+  for (const f of entries) {
+    if (SYSTEM_FILES.has(f.path.split('/').pop().toLowerCase())) continue;
+    (WikiParser.fileKind(f.path) === 'blocked' ? skipped : ok).push(f);
+  }
+  ok.sort((a, b) => naturally(a.path, b.path));
+  return { ok, skipped: skipped.map(f => f.path) };
+}
+
+// A file's name made readable: no extension, underscores as spaces, and hyphens too if the name has no spaces.
+function fileTitle(path) {
+  let t = path.split('/').pop();
+  if (t.lastIndexOf('.') > 0) t = t.slice(0, t.lastIndexOf('.'));
+  t = t.replace(/_/g, ' ');
+  if (!/\s/.test(t)) t = t.replace(/-/g, ' ');
+  return t.replace(/\s+/g, ' ').trim() || path.split('/').pop();
+}
+
+const megabytes = bytes => (bytes / 1048576).toFixed(1);
+
+// Each folder directly inside is a category. dirs lists those folders, so that empty ones are still counted.
+function catalogueText(folder, files, dirs, when) {
+  const ROOT = 'Other files';
+  const cats = new Map(dirs.filter(d => !d.includes('/')).sort(naturally).map(d => [d, []]));
+  for (const f of files) {
+    const cut = f.path.indexOf('/');
+    const cat = cut < 0 ? ROOT : f.path.slice(0, cut);
+    if (!cats.has(cat)) cats.set(cat, []);
+    cats.get(cat).push(f);
+  }
+  const names = [...cats.keys()].sort((a, b) => a === ROOT ? -1 : b === ROOT ? 1 : naturally(a, b));
+  const sum = list => list.reduce((n, f) => n + f.size, 0);
+  const total = sum(files);
+  const totalText = total >= 1073741824 ? (total / 1073741824).toFixed(2) + ' GB' : megabytes(total) + ' MB';
+
+  const out = [`{{Files:${folder}|updated=${when}}}`, '== Overview ==',
+    '{| class="wikitable" style="text-align:center;"', '|-', '! Total documents !! Categories !! Combined size', '|-',
+    `| ${files.length} || ${names.length} || ${totalText}`, '|}', '', '== By category =='];
+
+  const table = list => ['{| class="wikitable" style="width:100%;"', '|-', '! style="width: 45%"| Title',
+    '! style="width: 10%;text-align:right;"| Size (MB)', '! style="width: 45%"| File',
+    ...list.flatMap(f => ['|-', `| '''${plain(fileTitle(f.path))}''' || ${megabytes(f.size)} || [[Media:${linkPath(folder + '/' + f.path)}]]`]),
+    '|}', ''];
+  for (const c of names) {
+    const list = cats.get(c);
+    if (!list.length) continue;
+    out.push(`=== ${plain(c)} ===`);
+    // Files are grouped by the folder they are in. Folders inside the category get a smaller heading.
+    const byDir = new Map();
+    for (const f of list) {
+      const dir = f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : ROOT;
+      if (!byDir.has(dir)) byDir.set(dir, []);
+      byDir.get(dir).push(f);
+    }
+    for (const dir of [...byDir.keys()].sort((a, b) => a === c ? -1 : b === c ? 1 : naturally(a, b))) {
+      const rows = byDir.get(dir).sort((a, b) => naturally(fileTitle(a.path), fileTitle(b.path)) || naturally(a.path, b.path));
+      if (dir !== c && dir !== ROOT) out.push(`==== ${plain(dir.split('/').slice(1).join(' / '))} ====`);
+      out.push(...table(rows));
+    }
+  }
+  out.push('{{/Files}}');
+  return out.join('\n');
+}
+
+// A gallery of every picture in the folder and the folders inside it, captioned with a title from the file name.
+function galleryText(folder, files, when) {
+  const items = files.map(f => `${linkPath(folder + '/' + f.path)}|${fileTitle(f.path).replace(/<\/?gallery>/gi, '')}`);
+  return [`{{Image:${folder}|updated=${when}}}`,
+    ...(items.length ? ['<gallery>', ...items, '</gallery>'] : ["''There are no pictures in this folder.''"]), '{{/Image}}'].join('\n');
+}
+
+// Replaces every list of this kind ('files' or 'image') and folder in a page, leaving examples in <nowiki> and
+// <pre> alone.
+function setFileLists(content, kind, folder, files, dirs, when) {
+  const norm = f => f.trim().replace(/\/+$/, '');
+  return content.split(/(<nowiki>[\s\S]*?<\/nowiki>|<pre>[\s\S]*?<\/pre>)/gi)
+    .map((part, i) => i % 2 ? part : part.replace(FILES_BLOCK, (m, k, f) => k.toLowerCase() !== kind || norm(f) !== folder ? m
+      : kind === 'image' ? galleryText(folder, files, when) : catalogueText(folder, files, dirs, when)))
+    .join('');
+}
+
+// Every file inside a folder, with its size if wanted, and every folder inside it.
+async function readFolder(dir, withSizes, prefix = '', out = { files: [], dirs: [] }) {
+  for await (const [name, h] of dir.entries()) {
+    if (name.startsWith('.')) continue;
+    if (h.kind === 'directory') {
+      out.dirs.push(prefix + name);
+      await readFolder(h, withSizes, prefix + name + '/', out);
+    } else {
+      out.files.push({ path: prefix + name, size: withSizes ? (await h.getFile()).size : 0 });
+      if (out.files.length % 100 === 0) setStatus(`Reading files… ${out.files.length} so far`);
+    }
+  }
+  return out;
+}
+
+// Fills the boxes the parser leaves: the button (only on the page itself) and the date underneath it.
+function fillFileLists(root, page) {
+  for (const box of root.querySelectorAll('.filelist')) {
+    const { kind, folder, updated } = box.dataset;
+    if (page && !READ_ONLY && HAS_DIR) box.append(btn('Update list', () => updateFileList(page, kind, folder)));
+    const when = new Date(updated);
+    const p = document.createElement('p');
+    p.className = 'filelist-date';
+    p.textContent = updated
+      ? 'Last updated ' + (isNaN(when) ? updated : when.toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short' }))
+      : `files/${folder} hasn't been listed yet.` + (READ_ONLY || HAS_DIR ? '' : ' Updating it needs Chrome or Edge.');
+    box.append(p);
+  }
+}
+
+async function updateFileList(t, kind, folder) {
+  if (READ_ONLY || t !== state.current || state.editing || !has(t)) return;
+  if (readDraft(t)) { alert('This page has unsaved typing. Continue editing it and save or discard that first.'); return; }
+  if (!state.dirHandle) { alert('Connect the wiki folder first: click Choose folder… at the top.'); return; }
+  let dir;
+  try {
+    dir = await state.dirHandle.getDirectoryHandle('files');
+    for (const seg of folder.split('/')) dir = await dir.getDirectoryHandle(seg);
+  } catch (e) {
+    alert(`There is no folder called files/${folder}.`);
+    return;
+  }
+  setStatus(`Reading files/${folder}…`);
+  let read;
+  // Sizes take longer to read, and a gallery doesn't show them.
+  try { read = await readFolder(dir, kind !== 'image'); } catch (e) {
+    setStatus('');
+    alert(`Could not read files/${folder}: ${e.message}`);
+    return;
+  }
+  // The reader may have moved on while a big folder was read.
+  if (t !== state.current || state.editing || !has(t)) return;
+  const found = listableFiles(read.files);
+  if (kind === 'image') found.ok = found.ok.filter(f => WikiParser.fileKind(f.path) === 'image');
+  const page = await loadPage(t);
+  savePage(setFileLists(page.content, kind, folder, found.ok, read.dirs, new Date().toISOString()));
+  if (kind !== 'image' && found.skipped.length) {
+    alert(`${found.skipped.length} file(s) were left out, because programs and scripts can't be linked:\n\n` +
+      found.skipped.slice(0, 20).join('\n') + (found.skipped.length > 20 ? '\n…' : ''));
+  }
+}
+
+// ----- Picture viewer -----
+// Clicking a gallery thumbnail shows the picture filling the screen. The arrows move through that gallery.
+function showPicture(links, start) {
+  let i = start;
+  const box = document.createElement('div');
+  box.className = 'lightbox';
+  const img = document.createElement('img');
+  const cap = document.createElement('p');
+  const show = n => {
+    i = (n + links.length) % links.length;
+    const a = links[i], thumb = a.querySelector('img'), fc = a.closest('figure').querySelector('figcaption');
+    img.src = a.getAttribute('href');
+    img.alt = thumb ? thumb.alt : '';
+    cap.textContent = (fc ? fc.textContent + ' – ' : '') + `${i + 1} of ${links.length}`;
+  };
+  const close = () => { box.remove(); document.removeEventListener('keydown', onKey, true); };
+  const onKey = e => {
+    if (e.key === 'Escape') close();
+    else if (e.key === 'ArrowLeft') show(i - 1);
+    else if (e.key === 'ArrowRight') show(i + 1);
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  const arrow = (label, cls, fn) => {
+    const b = btn(label, e => { e.stopPropagation(); fn(); }, cls);
+    b.setAttribute('aria-label', cls === 'lb-close' ? 'Close' : cls === 'lb-prev' ? 'Previous picture' : 'Next picture');
+    return b;
+  };
+  box.append(img, cap, arrow('×', 'lb-close', close));
+  if (links.length > 1) box.append(arrow('‹', 'lb-prev', () => show(i - 1)), arrow('›', 'lb-next', () => show(i + 1)));
+  // Clicking the dark background closes it; clicking the picture does not.
+  box.onclick = e => { if (e.target === box) close(); };
+  document.addEventListener('keydown', onKey, true);
+  document.body.appendChild(box);
+  show(start);
+}
+
+// Ctrl+click, Shift+click and the middle button still open the picture in a new tab.
+document.addEventListener('click', e => {
+  const a = e.target.closest('.gallery a');
+  if (!a || e.button || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  e.preventDefault();
+  const links = [...a.closest('.gallery').querySelectorAll('a')];
+  showPicture(links, links.indexOf(a));
+});
 
 // ----- Rename -----
 // In a link, # starts a section name, so a page title can't contain one.
