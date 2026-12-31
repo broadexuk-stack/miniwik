@@ -55,6 +55,11 @@ section{flex:1;overflow:auto;min-width:0;padding:16px 28px}
 #article dl{margin:.2em 0 .5em}
 #article dt{font-weight:bold}
 #article dd{margin:0 0 .1em 1.6em}
+#article li.task{list-style:none}
+.tick{font-size:1.2em;line-height:1;border-radius:3px}
+.tick[tabindex]{cursor:pointer}
+.tick[tabindex]:hover{background:var(--hover)}
+.tick:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 #article kbd{font:.88em/1 ui-monospace,Consolas,monospace;padding:2px 5px;background:var(--code);border:1px solid var(--line);border-bottom-width:2px;border-radius:3px}
 #article mark{background:var(--mark);color:inherit;padding:0 2px}
 #article blockquote{margin:1em 0 1em 1em;padding:2px 16px;border-left:4px solid var(--soft)}
@@ -169,7 +174,7 @@ Theme.system.addEventListener('change', () => Theme.apply());
     <ul id="pagelist"></ul>
     <div style="padding:8px"><button id="btnNewPage" style="width:100%">+ New page</button><button id="btnDeleted" style="width:100%;margin-top:6px">Deleted pages</button></div>
     <!-- The release number. Raise it in every pull request that changes the app. -->
-    <p id="version">miniwik 1.4</p>
+    <p id="version">miniwik 1.5</p>
   </aside>
   <section id="page" class="pagearea">
     <div id="toolbar" class="toolbar"></div>
@@ -243,6 +248,16 @@ const WikiParser = (() => {
       const ok = c && c <= 0x10ffff && (c >= 32 || c === 9 || c === 10) && !(c >= 127 && c < 160) && !(c >= 0xd800 && c < 0xe000);
       return ok ? '&#' + c + ';' : m;
     });
+  }
+
+  // Tick boxes: ☐, ☑ or ☒ straight after the * # : or ; that starts a list line. Examples in <nowiki> and <pre>, and
+  // comments, are found in the same pass and skipped, so render() and toggleTick() always count the same boxes.
+  const TICK_SCAN = /(<nowiki>[\s\S]*?<\/nowiki>|<pre(?:\s[^>]*)?>[\s\S]*?<\/pre>)|(<!--[\s\S]*?(?:-->|(?![\s\S])))|^([*#:;]+[ \t]*)([☐☑☒])/gim;
+  // Ticks or unticks the box numbered n (from 0), as render() numbers them. A crossed box becomes empty.
+  function toggleTick(src, n) {
+    let k = 0;
+    return String(src).replace(TICK_SCAN, (m, keep, comment, prefix, box) =>
+      box && k++ === n ? prefix + (box === '☐' ? '☑' : '☐') : m);
   }
 
   // Puts a finished tag aside and returns a placeholder, so later steps in inline() cannot rewrite its attributes.
@@ -425,10 +440,13 @@ const WikiParser = (() => {
       if (block) ctx.blocks.add(id);
       return '\u0001' + id + '\u0001';
     };
-    let text = String(src == null ? '' : src).replace(/[\u0001\u0002]/g, '').replace(/\r\n?/g, '\n');
+    let text = String(src == null ? '' : src).replace(/[\u0001-\u0003]/g, '').replace(/\r\n?/g, '\n');
     // <!-- comments --> are hidden, except inside <nowiki> and <pre>, which are found in the same pass. One left
     // open hides the rest of the page. A line holding only comments goes completely, so it doesn't split a list.
-    text = text.replace(/(<nowiki>[\s\S]*?<\/nowiki>|<pre(?:\s[^>]*)?>[\s\S]*?<\/pre>)|<!--[\s\S]*?(?:-->|$)/gi, (m, keep) => keep || '\u0002')
+    // Each tick box is marked with its number, and becomes a clickable box at the end.
+    let ticks = 0;
+    text = text.replace(TICK_SCAN, (m, keep, comment, prefix, box) =>
+      keep || (comment ? '\u0002' : prefix + '\u0003' + (ticks++) + '\u0003' + box))
       .replace(/^[ \t]*\u0002(?:[ \t]*\u0002)*[ \t]*(?:\n|$)/gm, '').replace(/\u0002/g, '');
     text = text.replace(/<nowiki>([\s\S]*?)<\/nowiki>/gi, (_, c) => put(esc(c), false));
     // <pre style="..."> takes the same safe styles as <div>.
@@ -494,6 +512,8 @@ const WikiParser = (() => {
         last.mark = p[i - 1];
         last.item = ITEM_TAG[p[i - 1]];
       }
+      // A bullet point that starts with a tick box shows the box instead of the bullet.
+      if (content.startsWith('\u0003') && p.endsWith('*')) out[out.length - 1] = out[out.length - 1].replace(/<li>$/, '<li class="task">');
       out.push(inline(content, ctx));
     };
     // "; Term : Definition" on one line. The colon is the first one outside a link or web address.
@@ -667,7 +687,8 @@ const WikiParser = (() => {
     else if (!noToc && ctx.headings.length >= 4) out.splice(firstHeading, 0, tocBox(ctx.headings));
 
     let html = out.join('\n');
-    html = html.replace(/\u0001(\d+)\u0001/g, (_, n) => ctx.stash[n]);
+    html = html.replace(/\u0001(\d+)\u0001/g, (_, n) => ctx.stash[n])
+      .replace(/\u0003(\d+)\u0003([☐☑☒])/g, (_, n, box) => `<span class="tick" data-tick="${n}">${box}</span>`);
     return { html, categories: ctx.categories, redirect: ctx.redirect, headings: ctx.headings, dark, colours };
   }
 
@@ -683,7 +704,7 @@ const WikiParser = (() => {
     return 'file';
   }
 
-  return { render, esc, unesc, fileKind, pageHash, sectionId };
+  return { render, esc, unesc, fileKind, pageHash, sectionId, toggleTick };
 })();
 // PARSER-END
 // ---------- App ----------
@@ -938,6 +959,7 @@ async function showPage() {
   body.innerHTML = r.html;
   makeSortable(body);
   fillFileLists(body, t);
+  fillTicks(body);
   article.appendChild(body);
   setLook($('page'), r);
 
@@ -1038,6 +1060,7 @@ function showEditor(seq) {
     pv.innerHTML = r.html;
     makeSortable(pv);
     fillFileLists(pv, null);
+    fillTicks(pv);
     setLook(pv, r);
   };
   // The preview waits for a pause in typing, rather than being redrawn on every key press.
@@ -1868,6 +1891,7 @@ function formatBar(ta) {
       if (!path) return;
       replaceSelection(ta, `[[Media:${path}${sel ? '|' + sel : ''}]]`);
     }),
+    tickButton(ta),
     btn('Table', () => replaceSelection(ta, '\n{| class="wikitable"\n|+ Caption\n! Header 1 !! Header 2\n|-\n| Cell 1 || Cell 2\n|}\n')),
     btn('Image / media', async () => {
       const cap = selectedText(ta);
@@ -1878,6 +1902,71 @@ function formatBar(ta) {
     btn('Page colours', () => pickPageColours(ta))
   );
   return bar;
+}
+
+// ----- Tick boxes -----
+// A list line can start with ☐, ☑ or ☒. They are plain characters, so the page still reads the same in MediaWiki.
+const TICK_CHARS = /^[ \t]*[☐☑☒]/;
+
+// Puts a box at the start of the current line, or of each selected line, or ticks and unticks one already there.
+// A line that isn't in a list becomes a bullet point.
+function tickLines(text) {
+  const lines = text.split('\n');
+  return lines.map(line => {
+    if (lines.length > 1 && !line.trim()) return line;
+    const prefix = /^[*#:;]*/.exec(line)[0], rest = line.slice(prefix.length);
+    if (TICK_CHARS.test(rest)) return prefix + rest.replace(/[☐☑☒]/, box => box === '☐' ? '☑' : '☐');
+    return (prefix || '*') + ' ☐ ' + rest.trimStart();
+  }).join('\n');
+}
+
+function tickButton(ta) {
+  const b = btn('Tick box', () => {
+    const v = ta.value;
+    const start = v.lastIndexOf('\n', ta.selectionStart - 1) + 1;
+    // A selection that ends just after a line break doesn't take in the next line.
+    const last = ta.selectionEnd > ta.selectionStart && v[ta.selectionEnd - 1] === '\n' ? ta.selectionEnd - 1 : ta.selectionEnd;
+    let end = v.indexOf('\n', last);
+    if (end < 0) end = v.length;
+    editText(ta, start, end, tickLines(v.slice(start, end)));
+  });
+  b.title = 'Start a checklist line with a tick box, or tick and untick one';
+  return b;
+}
+
+// Boxes can be clicked, or reached with Tab and ticked with Space, except in read-only mode.
+function fillTicks(root) {
+  if (READ_ONLY) return;
+  for (const el of root.querySelectorAll('.tick')) {
+    el.tabIndex = 0;
+    el.setAttribute('role', 'checkbox');
+    el.setAttribute('aria-checked', el.textContent === '☑' ? 'true' : 'false');
+    el.title = 'Click to tick or untick';
+  }
+}
+
+// Ticks or unticks a box and saves the page. In the editor's preview it changes the text being edited instead.
+function clickTick(el) {
+  if (READ_ONLY) return;
+  const n = +el.dataset.tick;
+  if (el.closest('.preview')) {
+    const ta = document.querySelector('#article textarea');
+    if (ta) setEditorText(ta, WikiParser.toggleTick(ta.value, n));
+    return;
+  }
+  const t = state.current, page = state.pages[t];
+  if (state.editing || !has(t) || !page || !el.closest('#article')) return;
+  if (readDraft(t)) { alert('This page has unsaved typing. Continue editing it and save or discard that first.'); return; }
+  const next = WikiParser.toggleTick(page.content, n);
+  if (next === page.content) return;
+  // Redrawing the page would jump back to the top and lose the box's focus, so both are put back.
+  const scroller = $('article').closest('section'), top = scroller ? scroller.scrollTop : 0;
+  savePage(next);
+  setTimeout(() => {
+    if (scroller) scroller.scrollTop = top;
+    const again = document.querySelector(`#article .tick[data-tick="${n}"]`);
+    if (again) again.focus({ preventScroll: true });
+  }, 0);
 }
 
 // ----- File lists -----
@@ -2264,6 +2353,16 @@ $('theme').onchange = e => {
   Theme.set(e.target.value);
   for (const area of document.querySelectorAll('.pagearea')) setLook(area, area.look);
 };
+document.addEventListener('click', e => {
+  const tick = e.target.closest('.tick[tabindex]');
+  if (tick) clickTick(tick);
+});
+document.addEventListener('keydown', e => {
+  const tick = e.target.closest && e.target.closest('.tick[tabindex]');
+  if (!tick || (e.key !== ' ' && e.key !== 'Enter')) return;
+  e.preventDefault();
+  clickTick(tick);
+});
 // Contents box links scroll to their heading. The address bar holds the page name, so it must not change.
 document.addEventListener('click', e => {
   const a = e.target.closest('a.toclink');

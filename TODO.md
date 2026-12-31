@@ -2,6 +2,7 @@
 
 ## Done
 
+- [x] **Tick boxes.** A list line starting with ☐, ☑ or ☒ shows a box that can be clicked to tick or untick it, saving the page. The **Tick box** button puts boxes in. Bullet points with a box lose their bullet. The boxes are plain characters, so pages still read properly in MediaWiki.
 - [x] **Special characters and more tags.** `&mdash;`, `&euro;` and the other HTML 4 names, and numbers such as `&#8364;`, show as the character. `<kbd>`, `<mark>`, `<abbr title="...">`, `<q>`, `<samp>` and `<var>` work, and `<nowiki />` stops markup at that spot. Bold and italic work in lines that start with a space, and `<pre style="...">` takes the same safe styles as `<div>`.
 - [x] **Indents, definition lists and quotations.** `: text` indents a line, `; Term` then `: Definition` (or `; Term : Definition`) makes a glossary, `*:` and `#:` continue a list item, and `<blockquote>` sets a quotation in from the edge.
 - [x] **Hidden comments.** `<!-- note -->` shows only in the editor. A line holding only a comment disappears, so it doesn't split a list.
