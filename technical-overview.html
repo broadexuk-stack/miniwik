@@ -37,7 +37,7 @@ footer{margin-top:56px;color:var(--muted);font-size:0.85rem}
 <body>
 <main>
 <h1>miniwik – technical overview</h1>
-<p class="lede">How the single-file wiki is built, how it reads and saves its data, and what to watch for when changing it. Written for release 1.3.</p>
+<p class="lede">How the single-file wiki is built, how it reads and saves its data, and what to watch for when changing it. Written for release 1.4.</p>
 
 <nav>
 <ol>
@@ -154,15 +154,17 @@ footer{margin-top:56px;color:var(--muted);font-size:0.85rem}
 <h3>Pipeline</h3>
 <ol>
 <li><strong>Stash raw blocks.</strong> <code>&lt;nowiki&gt;</code>, <code>&lt;pre&gt;</code> and <code>&lt;gallery&gt;</code> are replaced by placeholders (<code>\u0001n\u0001</code>) so their contents are never parsed as markup.</li>
+<li><strong>Comments.</strong> <code>&lt;!-- … --&gt;</code> is removed, except inside <code>&lt;nowiki&gt;</code> and <code>&lt;pre&gt;</code>, which are found in the same pass.</li>
 <li><strong>Redirects.</strong> A leading <code>#REDIRECT [[Page]]</code> is noted.</li>
-<li><strong>Escape everything.</strong> All remaining HTML is escaped before any markup is applied.</li>
-<li><strong>Block pass</strong> (line by line): headings, lists, tables (including <code>wikitable sortable</code>), preformatted lines, paragraphs, <code>&lt;div&gt;</code>/<code>&lt;span&gt;</code> with filtered styles, <code>__TOC__</code>/<code>__NOTOC__</code>/<code>__DARK__</code>, and the <code>{{Files:…}}</code>/<code>{{Image:…}}</code> markers.</li>
+<li><strong>Escape everything.</strong> All remaining HTML is escaped before any markup is applied. Known character names and numbers (<code>&amp;mdash;</code>, <code>&amp;#8364;</code>) are then let back through by <code>characters()</code>, always written as numbers, so a typed <code>&amp;lt;</code> can never become a tag.</li>
+<li><strong>Block pass</strong> (line by line): headings, lists (<code>* # ; :</code>), tables (including <code>wikitable sortable</code>), preformatted lines, paragraphs, <code>&lt;div&gt;</code> and <code>&lt;blockquote&gt;</code> blocks, <code>&lt;span&gt;</code> with filtered styles, <code>__TOC__</code>/<code>__NOTOC__</code>/<code>__DARK__</code>, and the <code>{{Files:…}}</code>/<code>{{Image:…}}</code> markers.</li>
 <li><strong>Inline pass</strong> (<code>inline()</code>): bold, italic, internal and section links, external links, categories, <code>[[File:]]</code> and <code>[[Media:]]</code>.</li>
 <li><strong>Restore</strong> the stashed blocks and build the contents box once all headings are known.</li>
 </ol>
 <h3>Safety rules</h3>
 <ul>
 <li>Inside <code>inline()</code> text is already escaped: use <code>unesc</code> to read titles and paths, then <code>esc</code> before writing them back.</li>
+<li>The parser allows only a fixed set of tags without attributes (such as <code>&lt;b&gt;</code>, <code>&lt;kbd&gt;</code>, <code>&lt;mark&gt;</code>), plus <code>&lt;abbr title&gt;</code>, which is held first.</li>
 <li><code>inline()</code> runs its replacements one after another over its own output, so any tag with an attribute must go through <code>hold()</code>; otherwise a later step could rewrite the attribute and let text escape it.</li>
 <li>File paths go through <code>safePath()</code>: relative, inside <code>files/</code>, no <code>..</code>, no schemes, no hidden segments. Executable and script types (<code>BLOCKED_EXT</code>) are never linked.</li>
 <li>Styles and attributes are filtered by <code>safeStyle()</code> and <code>safeAttrs()</code>.</li>
@@ -234,7 +236,7 @@ footer{margin-top:56px;color:var(--muted);font-size:0.85rem}
 </table>
 
 <h2 id="tests">15. Tests</h2>
-<p>Run <code>node --test</code> from the repository root (81 tests at release 1.3). <code>test/load.js</code> cuts code out of <code>index.html</code> between markers and named functions and runs it in Node, so the app itself needs no module system.</p>
+<p>Run <code>node --test</code> from the repository root (89 tests at release 1.4). <code>test/load.js</code> cuts code out of <code>index.html</code> between markers and named functions and runs it in Node, so the app itself needs no module system.</p>
 <table>
 <tr><th>Suite</th><th>Covers</th></tr>
 <tr><td><code>parser.test.js</code></td><td>Markup, links, section links, escaping and break-out attempts</td></tr>
@@ -262,7 +264,7 @@ footer{margin-top:56px;color:var(--muted);font-size:0.85rem}
 <li><strong>Release number.</strong> Raise <code>&lt;p id="version"&gt;</code> once per pull request that changes the app: 1.x for features and fixes, 2.0 if older wikis would stop working.</li>
 </ul>
 
-<footer>miniwik technical overview · release 1.3 · December 2026</footer>
+<footer>miniwik technical overview · release 1.4 · December 2026</footer>
 </main>
 </body>
 </html>

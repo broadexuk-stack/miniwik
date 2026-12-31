@@ -16,6 +16,78 @@ test('nested and mixed lists', () => {
   assert.equal(html('* a\n# b').replace(/\n/g, ''), '<ul><li>a</li></ul><ol><li>b</li></ol>');
 });
 
+test('indents and definition lists', () => {
+  const flat = s => html(s).replace(/\n/g, '');
+  assert.equal(flat('; Term\n: Definition'), '<dl><dt>Term</dt><dd>Definition</dd></dl>');
+  assert.equal(flat('; Term : Definition'), '<dl><dt>Term</dt><dd>Definition</dd></dl>');
+  assert.equal(flat(': once\n:: twice'), '<dl><dd>once<dl><dd>twice</dd></dl></dd></dl>');
+  assert.equal(flat('* a\n*: more\n* b'), '<ul><li>a<dl><dd>more</dd></dl></li><li>b</li></ul>');
+  assert.equal(flat('# one\n#: note\n# two'), '<ol><li>one<dl><dd>note</dd></dl></li><li>two</li></ol>');
+  // The term ends at the first colon outside a link or web address.
+  assert.match(flat('; [[Wiki Help|Help: pages]] : read'), /<dt><a [^>]*>Help: pages<\/a><\/dt><dd>read<\/dd>/);
+  assert.match(flat('; See https://example.com'), /<dt>See <a [^>]*>https:\/\/example\.com<\/a><\/dt><\/dl>/);
+});
+
+test('comments are hidden, except in nowiki and pre', () => {
+  assert.equal(html('a <!-- note --> b'), '<p>a  b</p>');
+  assert.equal(html('* a\n<!-- note -->\n* b').replace(/\n/g, ''), '<ul><li>a</li><li>b</li></ul>');
+  assert.equal(html('<!-- a\nfew lines -->\ntext'), '<p>text</p>');
+  assert.equal(html('shown <!-- never closed\n\nhidden'), '<p>shown</p>');
+  assert.equal(html('<nowiki><!-- k --></nowiki>'), '<p>&lt;!-- k --&gt;</p>');
+  assert.equal(html('<pre><!-- k --></pre>'), '<pre>&lt;!-- k --&gt;</pre>');
+  assert.equal(html('<!-- <pre> -->x'), '<p>x</p>');
+});
+
+test('block quotes', () => {
+  const flat = s => html(s).replace(/\n/g, '');
+  assert.equal(flat('<blockquote>q</blockquote>'), '<blockquote><p>q</p></blockquote>');
+  assert.equal(flat('<blockquote>\none\n\ntwo\n</blockquote>\nafter'), '<blockquote><p>one</p><p>two</p></blockquote><p>after</p>');
+  assert.equal(flat('<blockquote>\n* a\n</blockquote>'), '<blockquote><ul><li>a</li></ul></blockquote>');
+  assert.equal(flat('x\n<blockquote>\n<div class="a">\nq\n</blockquote>\ny'), '<p>x</p><blockquote><div class="a"><p>q</p></div></blockquote><p>y</p>');
+  assert.equal(flat('</blockquote> stray'), '<p>&lt;/blockquote&gt; stray</p>');
+  assert.doesNotMatch(html('<blockquote onclick="x">q</blockquote>'), /onclick/);
+});
+
+test('named and numbered characters', () => {
+  assert.equal(html('a &mdash; b &rarr; &euro;5 &#8364; &#x20AC; &nbsp;'), '<p>a &#8212; b &#8594; &#8364;5 &#8364; &#8364; &#160;</p>');
+  // Unknown names, control codes and impossible numbers stay as typed.
+  assert.equal(html('&bogus; &#0; &#1; &#xD800; &#99999999; &#128;'), '<p>&amp;bogus; &amp;#0; &amp;#1; &amp;#xD800; &amp;#99999999; &amp;#128;</p>');
+  // &lt; typed by hand stays text, and never becomes a tag.
+  assert.equal(html('&lt;b&gt;x&lt;/b&gt; &lt;div style=&quot;a&quot;&gt;'), '<p>&#60;b&#62;x&#60;/b&#62; &#60;div style=&#34;a&#34;&#62;</p>');
+  assert.equal(html('&amp;mdash;'), '<p>&#38;mdash;</p>');
+  assert.equal(html('<nowiki>&mdash;</nowiki>\n\n<pre>&mdash;</pre>').replace(/\n/g, ''), '<p>&amp;mdash;</p><pre>&amp;mdash;</pre>');
+  // &#58; keeps a colon in a term.
+  assert.equal(html('; Time&#58; 10am').replace(/\n/g, ''), '<dl><dt>Time&#58; 10am</dt></dl>');
+  // The contents box shows the character, and the heading id comes from its plain text.
+  const page = WikiParser.render('== A &mdash; B ==\n== x ==\n== y ==\n== z ==');
+  assert.equal(page.headings[0].text, 'A \u2014 B');
+  assert.match(page.html, /<a class="toclink" href="#h-a_b">A \u2014 B<\/a>/);
+});
+
+test('more tags: kbd, samp, var, mark, q and abbr', () => {
+  assert.equal(html('<kbd>Ctrl</kbd> <samp>s</samp> <var>v</var> <mark>m</mark> <q>q</q>'),
+    '<p><kbd>Ctrl</kbd> <samp>s</samp> <var>v</var> <mark>m</mark> <q>q</q></p>');
+  assert.equal(html('<abbr title="World Health Organization">WHO</abbr>'), '<p><abbr title="World Health Organization">WHO</abbr></p>');
+  // A quote typed as &quot; is part of the title, and can't end it.
+  assert.equal(html('<abbr title="a&quot; onclick=&quot;x">y</abbr>'), '<p><abbr title="a&#34; onclick=&#34;x">y</abbr></p>');
+  assert.doesNotMatch(html('<abbr title="x" onclick="y">z</abbr>'), /onclick="/);
+  assert.equal(html('<abbr title="Q&amp;A &mdash; &quot;">x</abbr>'), '<p><abbr title="Q&#38;A &#8212; &#34;">x</abbr></p>');
+  assert.equal(html("<abbr title=\"'''b'''\">x</abbr>"), "<p><abbr title=\"'''b'''\">x</abbr></p>");
+});
+
+test('<nowiki /> stops markup at that spot', () => {
+  assert.equal(html('<nowiki/>* not a list'), '<p>* not a list</p>');
+  assert.equal(html('<<nowiki />b>x'), '<p>&lt;b&gt;x</p>');
+  assert.equal(html('<pre><nowiki/></pre>'), '<pre>&lt;nowiki/&gt;</pre>');
+});
+
+test('pre takes the same safe styles as div', () => {
+  assert.equal(html('<pre style="white-space: pre">a\n  b</pre>'), '<pre style="white-space: pre">a\n  b</pre>');
+  assert.equal(html('<pre class="x" onclick="y">z</pre>'), '<pre class="x">z</pre>');
+  assert.equal(html('<pre style="background:url(x)">z</pre>'), '<pre>z</pre>');
+  assert.equal(html('<pre style="color:red"><!-- c --></pre>'), '<pre style="color:red">&lt;!-- c --&gt;</pre>');
+});
+
 test('page links, with missing pages marked', () => {
   const opts = { exists: t => t === 'Wiki Help' };
   assert.equal(html('[[Wiki Help|help]]', opts), '<p><a href="#/Wiki_Help">help</a></p>');
@@ -59,10 +131,10 @@ test('tables', () => {
     '<tr><td style="color:red">1</td><td>2</td></tr></table>');
 });
 
-test('pre, nowiki and indented lines leave markup alone', () => {
+test('pre and nowiki leave markup alone, and indented lines allow only bold and italic', () => {
   assert.equal(html("<pre>\n'''x''' <b>\n</pre>"), "<pre>\n'''x''' &lt;b&gt;\n</pre>");
   assert.equal(html("<nowiki>'''x''' [[y]]</nowiki>"), "<p>'''x''' [[y]]</p>");
-  assert.equal(html(" '''x'''\n  y"), "<pre>'''x'''\n y</pre>");
+  assert.equal(html(" '''x''' [[y]]\n  z"), "<pre><b>x</b> [[y]]\n z</pre>");
 });
 
 test('categories and redirects are returned, not shown', () => {

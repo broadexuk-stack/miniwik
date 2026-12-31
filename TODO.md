@@ -2,6 +2,9 @@
 
 ## Done
 
+- [x] **Special characters and more tags.** `&mdash;`, `&euro;` and the other HTML 4 names, and numbers such as `&#8364;`, show as the character. `<kbd>`, `<mark>`, `<abbr title="...">`, `<q>`, `<samp>` and `<var>` work, and `<nowiki />` stops markup at that spot. Bold and italic work in lines that start with a space, and `<pre style="...">` takes the same safe styles as `<div>`.
+- [x] **Indents, definition lists and quotations.** `: text` indents a line, `; Term` then `: Definition` (or `; Term : Definition`) makes a glossary, `*:` and `#:` continue a list item, and `<blockquote>` sets a quotation in from the edge.
+- [x] **Hidden comments.** `<!-- note -->` shows only in the editor. A line holding only a comment disappears, so it doesn't split a list.
 - [x] **Galleries.** `<gallery>` shows thumbnails; clicking one fills the screen, with arrows to move through them. `{{Image:Photos}}` saves a gallery of a folder with an **Update list** button, like the catalogue, captioned with each JPEG's Windows Title (or Subject, Comments, or the file name) and the date taken.
 - [x] **Folder catalogues.** `{{Files:Books}}` builds a catalogue of a folder in `files/`: totals, then a table of files for each folder, with sizes. An **Update list** button shows the last-updated date underneath; the folder is only read when it is clicked (Chrome or Edge), and other browsers show the saved catalogue. `[[Media:...]]` now links pictures too, as in MediaWiki, and names with `[ ]` or `|` can be linked.
 - [x] **Editor keyboard shortcuts.** Ctrl+B bold, Ctrl+I italic, Ctrl+K page link (Cmd on a Mac), shown when you hold the mouse over the buttons.
