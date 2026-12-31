@@ -37,7 +37,7 @@ footer{margin-top:56px;color:var(--muted);font-size:0.85rem}
 <body>
 <main>
 <h1>miniwik – technical overview</h1>
-<p class="lede">How the single-file wiki is built, how it reads and saves its data, and what to watch for when changing it. Written for release 1.4.</p>
+<p class="lede">How the single-file wiki is built, how it reads and saves its data, and what to watch for when changing it. Written for release 1.5.</p>
 
 <nav>
 <ol>
@@ -154,6 +154,7 @@ footer{margin-top:56px;color:var(--muted);font-size:0.85rem}
 <h3>Pipeline</h3>
 <ol>
 <li><strong>Stash raw blocks.</strong> <code>&lt;nowiki&gt;</code>, <code>&lt;pre&gt;</code> and <code>&lt;gallery&gt;</code> are replaced by placeholders (<code>\u0001n\u0001</code>) so their contents are never parsed as markup.</li>
+<li><strong>Comments and tick boxes.</strong> One pass (<code>TICK_SCAN</code>) skips <code>&lt;nowiki&gt;</code> and <code>&lt;pre&gt;</code>, hides comments, and numbers each ☐ ☑ ☒ that starts a list line. <code>toggleTick(src, n)</code> uses the same pass, so a click always changes the box that was drawn.</li>
 <li><strong>Comments.</strong> <code>&lt;!-- … --&gt;</code> is removed, except inside <code>&lt;nowiki&gt;</code> and <code>&lt;pre&gt;</code>, which are found in the same pass.</li>
 <li><strong>Redirects.</strong> A leading <code>#REDIRECT [[Page]]</code> is noted.</li>
 <li><strong>Escape everything.</strong> All remaining HTML is escaped before any markup is applied. Known character names and numbers (<code>&amp;mdash;</code>, <code>&amp;#8364;</code>) are then let back through by <code>characters()</code>, always written as numbers, so a typed <code>&amp;lt;</code> can never become a tag.</li>
@@ -201,6 +202,7 @@ footer{margin-top:56px;color:var(--muted);font-size:0.85rem}
 <li><strong>Drafts.</strong> Typing is copied to <code>localStorage</code> (keyed by wiki address and page) until it is saved or discarded. A draft is offered back when the page is next opened, with a warning if the page has changed since.</li>
 <li><strong>Protecting typing.</strong> Anything that closes the editor or changes <code>state.current</code> calls <code>okToDiscard()</code> first; closing the tab with unsaved work triggers the browser's warning.</li>
 <li><strong>Undo.</strong> <code>undoHistory()</code> keeps its own history (up to 300 steps). A new step starts on a new word, a pause of over 1.5 s, a switch between typing and deleting, a cursor move, replacing a selection, or a toolbar action (<code>saveUndo()</code>).</li>
+<li><strong>Tick boxes.</strong> <code>fillTicks()</code> makes the drawn boxes focusable; <code>clickTick()</code> saves the page with the box changed (or, in the preview, changes the editor text), keeping the scroll position and focus.</li>
 <li><strong>Rename.</strong> <code>renamePage()</code> updates every link to the page, including section links, using <code>linkPattern()</code> and <code>replaceLinks()</code>.</li>
 </ul>
 
@@ -236,7 +238,7 @@ footer{margin-top:56px;color:var(--muted);font-size:0.85rem}
 </table>
 
 <h2 id="tests">15. Tests</h2>
-<p>Run <code>node --test</code> from the repository root (89 tests at release 1.4). <code>test/load.js</code> cuts code out of <code>index.html</code> between markers and named functions and runs it in Node, so the app itself needs no module system.</p>
+<p>Run <code>node --test</code> from the repository root (94 tests at release 1.5). <code>test/load.js</code> cuts code out of <code>index.html</code> between markers and named functions and runs it in Node, so the app itself needs no module system.</p>
 <table>
 <tr><th>Suite</th><th>Covers</th></tr>
 <tr><td><code>parser.test.js</code></td><td>Markup, links, section links, escaping and break-out attempts</td></tr>
@@ -264,7 +266,7 @@ footer{margin-top:56px;color:var(--muted);font-size:0.85rem}
 <li><strong>Release number.</strong> Raise <code>&lt;p id="version"&gt;</code> once per pull request that changes the app: 1.x for features and fixes, 2.0 if older wikis would stop working.</li>
 </ul>
 
-<footer>miniwik technical overview · release 1.4 · December 2026</footer>
+<footer>miniwik technical overview · release 1.5 · December 2026</footer>
 </main>
 </body>
 </html>
