@@ -22,6 +22,8 @@ The tests cover the parser, the page and index file formats, folder matching, dr
 
 It is in `<p id="version">` in `index.html`, shown under the page list. Raise it once in every pull request that changes the app: 1.0 to 1.1 for features and fixes, 2.0 if older wikis would stop working. After 1.9 comes 1.10. Changes to notes or tests alone don't need a new number.
 
+Every commit that changes what users see must also update the **Changes** table at the bottom of `pages/wiki_help.js`. Add a row for a new release number, or add to the row for the current one. Rows go newest first. Write for readers of the wiki, not developers, and link to the help section where there is one. A fix to an earlier release goes in that release's row, marked "Fixed on (date)".
+
 ## Data files
 
 - `pages/*.js` is `WikiDefine({title, content, modified});` and `resources/contents.js` is `window.WIKI_INDEX = {...};`. The argument must be strict JSON, because both files are also read with a regex and `JSON.parse`.
