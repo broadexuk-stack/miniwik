@@ -85,6 +85,16 @@ test('updating replaces an old list, and leaves other folders and examples alone
   assert.equal(setFileLists(page, 'files', 'Books', files('A/x.pdf'), ['A'], WHEN), page);
 });
 
+test('updating a catalogue again replaces it, even when it holds <nowiki>', () => {
+  const page = 'Intro\n{{Files:Books}}\n{{/Files}}\nAfter';
+  const once = setFileLists(page, 'files', 'Books', files('MAD [Issues]/a.pdf', 'b.pdf'), ['MAD [Issues]'], WHEN);
+  assert.match(once, /<nowiki>/);
+  const twice = setFileLists(once, 'files', 'Books', files('MAD [Issues]/a.pdf', 'c.pdf'), ['MAD [Issues]'], WHEN);
+  assert.equal(twice, setFileLists(page, 'files', 'Books', files('MAD [Issues]/a.pdf', 'c.pdf'), ['MAD [Issues]'], WHEN));
+  assert.equal(twice.match(/\{\{Files:/g).length, 1);
+  assert.equal(twice.match(/\{\{\/Files\}\}/g).length, 1);
+});
+
 test('a gallery shows each picture as a thumbnail that opens it', () => {
   const out = html('<gallery>\nFile:Photos/a b.jpg|A beach\nPhotos/%5Bold%5D/c.png\nPhotos/notes.pdf|not a picture\n../x.jpg\n</gallery>');
   assert.equal(out, '<div class="gallery">' +

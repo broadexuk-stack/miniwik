@@ -1784,7 +1784,6 @@ function formatBar(ta) {
 // A {{Files:folder}} ... {{/Files}} block holds a saved catalogue of a folder in files/: totals, then a table
 // for each folder inside it. {{Image:folder}} ... {{/Image}} holds a gallery of its pictures. The folder is only
 // read again when someone clicks Update list, because a big folder can be slow to read.
-const FILES_BLOCK = /^\{\{(Files|Image):([^|}\n]*)(\|[^}\n]*)?\}\}[ \t]*$(?:\n((?:(?!\{\{(?:Files|Image):)[\s\S])*?)^\{\{\/\1\}\}[ \t]*$)?/gim;
 // Windows and Mac make these in every folder.
 const SYSTEM_FILES = new Set(['thumbs.db', 'desktop.ini']);
 
@@ -1936,13 +1935,13 @@ function galleryText(folder, files, when) {
 }
 
 // Replaces every list of this kind ('files' or 'image') and folder in a page, leaving examples in <nowiki> and
-// <pre> alone.
+// <pre> alone. Examples and lists are found in one pass, because a saved catalogue holds <nowiki> itself and
+// must be replaced whole.
+const FILES_OR_EXAMPLE = /(<nowiki>[\s\S]*?<\/nowiki>|<pre>[\s\S]*?<\/pre>)|^\{\{(Files|Image):([^|}\n]*)(?:\|[^}\n]*)?\}\}[ \t]*$(?:\n(?:(?!\{\{(?:Files|Image):)[\s\S])*?^\{\{\/\2\}\}[ \t]*$)?/gim;
 function setFileLists(content, kind, folder, files, dirs, when) {
   const norm = f => f.trim().replace(/\/+$/, '');
-  return content.split(/(<nowiki>[\s\S]*?<\/nowiki>|<pre>[\s\S]*?<\/pre>)/gi)
-    .map((part, i) => i % 2 ? part : part.replace(FILES_BLOCK, (m, k, f) => k.toLowerCase() !== kind || norm(f) !== folder ? m
-      : kind === 'image' ? galleryText(folder, files, when) : catalogueText(folder, files, dirs, when)))
-    .join('');
+  return content.replace(FILES_OR_EXAMPLE, (m, example, k, f) => example || k.toLowerCase() !== kind || norm(f) !== folder ? m
+    : kind === 'image' ? galleryText(folder, files, when) : catalogueText(folder, files, dirs, when));
 }
 
 // Every file inside a folder, with its size if wanted, and every folder inside it.
