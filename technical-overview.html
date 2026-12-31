@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>miniwik – technical overview</title>
+<style>
+:root{--bg:#fff;--fg:#1d1f23;--muted:#5d6470;--line:#d9dde3;--panel:#f5f7fa;--accent:#2f5fb3;--code:#eef1f5;--warn:#fff6e0;--warn-line:#e7c66a}
+@media (prefers-color-scheme:dark){:root{--bg:#17191d;--fg:#e4e6ea;--muted:#9aa1ad;--line:#343840;--panel:#1f2227;--accent:#8fb2f0;--code:#262a31;--warn:#2d2717;--warn-line:#7a6526}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:920px;margin:0 auto;padding:40px 24px 80px}
+h1{font-size:2rem;margin:0 0 4px}
+h2{font-size:1.35rem;margin:48px 0 12px;padding-top:12px;border-top:1px solid var(--line)}
+h3{font-size:1.05rem;margin:28px 0 8px}
+p,li{max-width:72ch}
+.lede{color:var(--muted);margin-top:0}
+a{color:var(--accent)}
+code{font:0.9em/1.4 ui-monospace,Consolas,monospace;background:var(--code);padding:1px 5px;border-radius:4px}
+pre{font:0.85rem/1.5 ui-monospace,Consolas,monospace;background:var(--code);padding:12px 14px;border-radius:6px;overflow-x:auto}
+pre code{background:none;padding:0}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:0.93rem}
+th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+th{background:var(--panel)}
+nav{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 20px;margin:24px 0}
+nav ol{margin:0;padding-left:20px;columns:2;column-gap:32px}
+nav li{margin:2px 0}
+.note{background:var(--warn);border:1px solid var(--warn-line);border-radius:6px;padding:10px 14px;margin:14px 0}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}
+.flow span{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:0.9rem}
+.flow b{color:var(--muted);font-weight:normal}
+footer{margin-top:56px;color:var(--muted);font-size:0.85rem}
+@media (max-width:640px){nav ol{columns:1}}
+@media print{body{background:#fff;color:#000}nav{display:none}h2{break-after:avoid}pre,table{break-inside:avoid}}
+</style>
+</head>
+<body>
+<main>
+<h1>miniwik – technical overview</h1>
+<p class="lede">How the single-file wiki is built, how it reads and saves its data, and what to watch for when changing it. Written for release 1.3.</p>
+
+<nav>
+<ol>
+<li><a href="#what">What it is</a></li>
+<li><a href="#rules">Ground rules</a></li>
+<li><a href="#layout">Folder layout</a></li>
+<li><a href="#formats">Data file formats</a></li>
+<li><a href="#structure">Inside index.html</a></li>
+<li><a href="#startup">Start-up and loading</a></li>
+<li><a href="#state">Application state</a></li>
+<li><a href="#parser">The markup parser</a></li>
+<li><a href="#saving">Saving</a></li>
+<li><a href="#editing">Editing, drafts and undo</a></li>
+<li><a href="#files">Files, catalogues and galleries</a></li>
+<li><a href="#look">Themes, colours and printing</a></li>
+<li><a href="#readonly">Read-only mode</a></li>
+<li><a href="#browsers">Browser support</a></li>
+<li><a href="#tests">Tests</a></li>
+<li><a href="#pitfalls">Easy things to break</a></li>
+</ol>
+</nav>
+
+<h2 id="what">1. What it is</h2>
+<p>miniwik is a MediaWiki-style wiki that runs from an ordinary folder, such as a USB stick, by opening <code>index.html</code> straight from disk (<code>file://</code>). There is no server, build step, package manager or third-party code. The whole application – styles, markup parser and app logic – lives in <code>index.html</code>; the wiki's content lives in small JavaScript data files beside it.</p>
+
+<h2 id="rules">2. Ground rules</h2>
+<table>
+<tr><th>Rule</th><th>Why it matters</th></tr>
+<tr><td>Works over <code>file://</code></td><td><code>fetch()</code> and ES modules are blocked for local files, so data files are loaded with <code>&lt;script&gt;</code> tags, or read through a folder handle once one is connected.</td></tr>
+<tr><td>Works offline</td><td>No CDNs, web fonts or remote assets. Everything ships in the folder.</td></tr>
+<tr><td>No dependencies</td><td>Plain modern JavaScript, no build. Tests use Node's built-in runner.</td></tr>
+<tr><td>Two save paths</td><td>Chrome and Edge write directly to the folder; other browsers download the changed files. Every change to saving must handle both.</td></tr>
+<tr><td>Read-only mode</td><td>Anything that changes the wiki must do nothing, and hide its button, when <code>READ_ONLY</code> is set.</td></tr>
+<tr><td>Plain British English</td><td>The interface is written for non-technical users.</td></tr>
+</table>
+
+<h2 id="layout">3. Folder layout</h2>
+<pre><code>miniwik/
+├── index.html              the whole app
+├── resources/
+│   ├── config.js           window.WIKI_CONFIG = { readOnly: false }
+│   └── contents.js         window.WIKI_INDEX – the page index
+├── pages/                  one file per page: WikiDefine({...})
+│   ├── main_page.js
+│   └── wiki_help.js        user help; kept in step with features
+├── files/                  pictures, video, audio and attachments
+├── history/                earlier page versions (created by the app, gitignored)
+├── test/                   node --test suites
+├── CLAUDE.md, README.md, TODO.md
+└── technical-overview.html this document</code></pre>
+
+<h2 id="formats">4. Data file formats</h2>
+<p>Both data files are valid JavaScript, so they load with a script tag, and their argument is <strong>strict JSON</strong>, so the app can also read them with a regular expression and <code>JSON.parse</code> (<code>parsePageText</code>, <code>parseIndexText</code>).</p>
+<h3>The index – <code>resources/contents.js</code></h3>
+<pre><code>window.WIKI_INDEX = {
+  "format": "miniwik",
+  "version": 2,
+  "name": "miniwik",
+  "pages": {
+    "Main Page": { "file": "main_page.js", "modified": "2026-12-17T19:17:00.000Z" }
+  }
+};</code></pre>
+<h3>A page – <code>pages/*.js</code></h3>
+<pre><code>WikiDefine({
+  "title": "Main Page",
+  "content": "'''Welcome''' ...",
+  "modified": "2026-12-17T19:17:00.000Z"
+});</code></pre>
+<ul>
+<li>A page's <code>title</code> must match its key in the index, and its <code>modified</code> should match the index entry.</li>
+<li>New file names come from <code>slugify()</code> (spaces → <code>_</code>, other punctuation → <code>-</code>), with <code>-2</code>, <code>-3</code>… added by <code>newFileName()</code> to avoid clashes.</li>
+<li>Adding, renaming or removing a page by hand means changing both files.</li>
+</ul>
+
+<h2 id="structure">5. Inside index.html</h2>
+<p>The file is laid out top to bottom as follows. The section comments are real markers – some are used by the tests to cut code out of the file.</p>
+<table>
+<tr><th>Part</th><th>Contents</th></tr>
+<tr><td>CSS</td><td>Named colours (light set, plus two copies of the dark set), layout, editor, tables, galleries, lightbox, <code>@media print</code>.</td></tr>
+<tr><td><code>Theme</code> script (in <code>&lt;head&gt;</code>)</td><td>Applies Light / Dark / System before the first paint to avoid a flash.</td></tr>
+<tr><td>Page skeleton</td><td>Toolbar, sidebar page list, search, article area, <code>&lt;p id="version"&gt;</code>.</td></tr>
+<tr><td><code>config.js</code>, <code>contents.js</code></td><td>Loaded by script tag before the app.</td></tr>
+<tr><td><code>// PARSER-START</code> … <code>// PARSER-END</code></td><td><code>WikiParser</code>: wikitext → HTML. Self-contained so tests can load it alone.</td></tr>
+<tr><td>App sections</td><td>Reading · Naming · Routing and rendering · Drafts · Page colours · Sortable tables · Editing pages · Writing · History · Folder and wiki management · Search · Undo · Link helpers (editor toolbar) · File lists · Picture viewer · Rename · Wiring · Remembering the folder between visits · <code>boot()</code>.</td></tr>
+</table>
+
+<h2 id="startup">6. Start-up and loading</h2>
+<div class="flow"><span>Theme applied</span><b>→</b><span>config.js</span><b>→</b><span>contents.js sets WIKI_INDEX</span><b>→</b><span>WikiParser defined</span><b>→</b><span>boot()</span><b>→</b><span>offerReconnect()</span><b>→</b><span>route()</span></div>
+<ul>
+<li><code>boot()</code> takes <code>window.WIKI_INDEX</code> as <code>state.index</code> and records its signature in <code>state.diskIndex</code>. With no index it starts a fresh wiki (<code>newWikiState</code>).</li>
+<li><strong>Routing.</strong> The address is <code>#/Page_name</code> or <code>#/Page_name#Section</code>. <code>hashParts()</code> decodes it; <code>route()</code> runs on every <code>hashchange</code>, checks <code>okToDiscard()</code>, renders the page and scrolls to the section.</li>
+<li><strong>Loading a page.</strong> <code>loadPage()</code> caches pages and in-flight loads. Without a folder, <code>loadViaScript()</code> adds <code>&lt;script src="pages/…"&gt;</code>, whose <code>WikiDefine()</code> call stores the page. With a folder, <code>loadViaHandle()</code> reads and parses the file directly, which also picks up outside edits.</li>
+<li><strong>Category pages</strong> (<code>Category:Name</code>) are not files; <code>showCategory()</code> builds them on the fly from <code>[[Category:…]]</code> tags.</li>
+<li><strong>Async rendering.</strong> Each render takes a sequence number; after any <code>await</code> it stops if <code>seq !== renderSeq</code>, so a slow load can't overwrite a newer page.</li>
+</ul>
+
+<h2 id="state">7. Application state</h2>
+<pre><code>const state = {
+  index,          // the page index (contents.js)
+  pages,          // title → {title, content, modified}
+  loading,        // title → promise while loading
+  dirtyPages,     // titles whose files need writing
+  deletedFiles,   // page files to remove
+  indexDirty,     // contents.js needs writing
+  disk,           // file → signature last seen on disk
+  diskIndex,      // the same for contents.js
+  dirHandle,      // connected folder (Chrome/Edge)
+  current, editing, editDirty
+};</code></pre>
+<p><code>dirtyPages</code>, <code>deletedFiles</code> and <code>indexDirty</code> are the unsaved state. <code>disk</code> and <code>diskIndex</code> hold signatures (<code>pageSig</code>, <code>indexSig</code>) of what was last read or written, and are how outside changes are spotted. Any code that reads or writes files must keep both current.</p>
+
+<h2 id="parser">8. The markup parser</h2>
+<p><code>WikiParser.render(src, opts)</code> turns MediaWiki-style text into HTML that is placed with <code>innerHTML</code>, so its safety model is the most important thing in the file.</p>
+<h3>Pipeline</h3>
+<ol>
+<li><strong>Stash raw blocks.</strong> <code>&lt;nowiki&gt;</code>, <code>&lt;pre&gt;</code> and <code>&lt;gallery&gt;</code> are replaced by placeholders (<code>\u0001n\u0001</code>) so their contents are never parsed as markup.</li>
+<li><strong>Redirects.</strong> A leading <code>#REDIRECT [[Page]]</code> is noted.</li>
+<li><strong>Escape everything.</strong> All remaining HTML is escaped before any markup is applied.</li>
+<li><strong>Block pass</strong> (line by line): headings, lists, tables (including <code>wikitable sortable</code>), preformatted lines, paragraphs, <code>&lt;div&gt;</code>/<code>&lt;span&gt;</code> with filtered styles, <code>__TOC__</code>/<code>__NOTOC__</code>/<code>__DARK__</code>, and the <code>{{Files:…}}</code>/<code>{{Image:…}}</code> markers.</li>
+<li><strong>Inline pass</strong> (<code>inline()</code>): bold, italic, internal and section links, external links, categories, <code>[[File:]]</code> and <code>[[Media:]]</code>.</li>
+<li><strong>Restore</strong> the stashed blocks and build the contents box once all headings are known.</li>
+</ol>
+<h3>Safety rules</h3>
+<ul>
+<li>Inside <code>inline()</code> text is already escaped: use <code>unesc</code> to read titles and paths, then <code>esc</code> before writing them back.</li>
+<li><code>inline()</code> runs its replacements one after another over its own output, so any tag with an attribute must go through <code>hold()</code>; otherwise a later step could rewrite the attribute and let text escape it.</li>
+<li>File paths go through <code>safePath()</code>: relative, inside <code>files/</code>, no <code>..</code>, no schemes, no hidden segments. Executable and script types (<code>BLOCKED_EXT</code>) are never linked.</li>
+<li>Styles and attributes are filtered by <code>safeStyle()</code> and <code>safeAttrs()</code>.</li>
+<li>App code outside the parser uses <code>textContent</code>, not <code>innerHTML</code>.</li>
+</ul>
+<h3>Links</h3>
+<table>
+<tr><th>Markup</th><th>Result</th></tr>
+<tr><td><code>[[Page]]</code>, <code>[[Page|text]]</code></td><td><code>#/Page</code>; missing pages are styled as new.</td></tr>
+<tr><td><code>[[Page#Section]]</code></td><td><code>#/Page#Section</code>, shown as “Page: Section”.</td></tr>
+<tr><td><code>[[#Section]]</code></td><td>Scrolls within the page without changing the address. Heading ids come from <code>sectionId()</code> (<code>h-</code> + slug).</td></tr>
+<tr><td><code>[[File:x.jpg]]</code></td><td>Picture, video or audio player depending on type; other files become links.</td></tr>
+<tr><td><code>[[Media:x]]</code></td><td>Always a link. <code>%5B</code>, <code>%5D</code> and <code>%7C</code> encode <code>[ ] |</code> in names.</td></tr>
+</table>
+
+<h2 id="saving">9. Saving</h2>
+<h3>Chrome and Edge – write to the folder</h3>
+<p>After <strong>Choose folder</strong> (<code>showDirectoryPicker</code>), changes are auto-saved 1.5 seconds after the last edit (<code>scheduleAutosave</code>). Saves are queued on <code>saveChain</code> so they never overlap. <code>doSaveAll()</code> always works in this order:</p>
+<div class="flow"><span>1. Check for conflicts</span><b>→</b><span>2. Deletions</span><b>→</b><span>3. Changed pages</span><b>→</b><span>4. Index last</span></div>
+<ul>
+<li><strong>Conflicts.</strong> <code>findConflicts()</code> re-reads each file about to be written or deleted and compares it with <code>state.disk</code>. If another tab or a <code>git pull</code> has changed it, the user chooses to overwrite or save nothing.</li>
+<li><strong>Deletions first</strong>, so a new page can reuse a deleted file name.</li>
+<li><strong>Index last</strong>, so it never points to a file that doesn't exist yet.</li>
+<li><strong>History.</strong> <code>keepVersion()</code> runs before every overwrite or delete, copying the old file to <code>history/&lt;file&gt;/&lt;timestamp&gt;.js</code> and keeping the latest 10. The History and Deleted pages panels read from there.</li>
+</ul>
+<h3>Other browsers – downloads</h3>
+<p><code>downloadAll()</code> downloads each changed page and <code>contents.js</code>, then tells the user where to copy them and which files to delete. The unsaved state is then cleared.</p>
+<h3>Remembering the folder</h3>
+<p>The folder handle is stored in IndexedDB. Because Chrome shares that storage between every <code>file://</code> page, the key includes the wiki's address (<code>folderKey()</code>), and a remembered folder is only reconnected if its index matches what was loaded (<code>holdsThisWiki()</code>). Permission must be re-granted from a click, so the app shows <strong>Reconnect folder</strong> and reconnects on the first click or key press.</p>
+
+<h2 id="editing">10. Editing, drafts and undo</h2>
+<ul>
+<li><strong>Editor.</strong> A textarea with a live preview (redrawn 300 ms after typing pauses) and a toolbar: bold, italic, links, file picker, page colours. Shortcuts: Ctrl/Cmd + B, I, K, S, Z, Y.</li>
+<li><strong>Drafts.</strong> Typing is copied to <code>localStorage</code> (keyed by wiki address and page) until it is saved or discarded. A draft is offered back when the page is next opened, with a warning if the page has changed since.</li>
+<li><strong>Protecting typing.</strong> Anything that closes the editor or changes <code>state.current</code> calls <code>okToDiscard()</code> first; closing the tab with unsaved work triggers the browser's warning.</li>
+<li><strong>Undo.</strong> <code>undoHistory()</code> keeps its own history (up to 300 steps). A new step starts on a new word, a pause of over 1.5 s, a switch between typing and deleting, a cursor move, replacing a selection, or a toolbar action (<code>saveUndo()</code>).</li>
+<li><strong>Rename.</strong> <code>renamePage()</code> updates every link to the page, including section links, using <code>linkPattern()</code> and <code>replaceLinks()</code>.</li>
+</ul>
+
+<h2 id="files">11. Files, catalogues and galleries</h2>
+<p>Attachments sit in <code>files/</code> and are linked by relative path, so they work over <code>file://</code>. Two saved blocks list a folder's contents:</p>
+<pre><code>{{Files:Books|updated=…}}   … catalogue …   {{/Files}}
+{{Image:Photos|updated=…}}  … gallery …     {{/Image}}</code></pre>
+<ul>
+<li>The list is <strong>generated text saved into the page</strong>, not built on view – a large folder is only read when someone clicks <strong>Update list</strong> (Chrome/Edge with a connected folder). Every browser, and read-only wikis, show the saved copy.</li>
+<li><strong>Catalogue</strong> (<code>catalogueText</code>): an overview table (documents, categories, combined size) and a table per sub-folder with title, size and link. Executables are skipped and reported.</li>
+<li><strong>Gallery</strong> (<code>galleryText</code>): a <code>&lt;gallery&gt;</code> of the folder's pictures. For JPEGs, <code>jpegDetails()</code> reads the first 256 KB and pulls a caption (Windows Title, description, XMP, Subject, IPTC, Comments – in that order, ignoring camera boilerplate) and the date taken from EXIF, with no external tools.</li>
+<li><strong>Picture viewer.</strong> Clicking a gallery thumbnail opens <code>showPicture()</code>: full screen, arrow keys and buttons to move, Escape or a background click to close.</li>
+</ul>
+
+<h2 id="look">12. Themes, colours and printing</h2>
+<ul>
+<li>All colours are named CSS custom properties: a light set, and two copies of the dark set – one for dark boxes inside a page (<code>.on-dark</code>), one for dark mode and dark page backgrounds on screen. A new colour must be added to all three.</li>
+<li><code>Theme</code> stores the reader's Light / Dark / System choice per wiki address. <code>setLook()</code> applies a page's own colours and <code>__DARK__</code>.</li>
+<li><code>@media print</code> prints only the page, in light colours, with link addresses underneath. Every new button, bar or panel must be hidden there.</li>
+</ul>
+
+<h2 id="readonly">13. Read-only mode</h2>
+<p>Set <code>readOnly: true</code> in <code>resources/config.js</code>. <code>READ_ONLY</code> then hides every editing control and makes saving, renaming, deleting, choosing a folder, updating lists and drafts do nothing.</p>
+
+<h2 id="browsers">14. Browser support</h2>
+<table>
+<tr><th></th><th>Chrome / Edge</th><th>Firefox / Safari</th></tr>
+<tr><td>Reading the wiki</td><td>Yes</td><td>Yes</td></tr>
+<tr><td>Editing</td><td>Yes</td><td>Yes</td></tr>
+<tr><td>Saving</td><td>Straight to the folder, auto-saved</td><td>Download, then copy into place</td></tr>
+<tr><td>History and deleted pages</td><td>Yes (needs the folder)</td><td>No</td></tr>
+<tr><td>Update list (catalogues, galleries)</td><td>Yes</td><td>Shows the saved copy only</td></tr>
+</table>
+
+<h2 id="tests">15. Tests</h2>
+<p>Run <code>node --test</code> from the repository root (81 tests at release 1.3). <code>test/load.js</code> cuts code out of <code>index.html</code> between markers and named functions and runs it in Node, so the app itself needs no module system.</p>
+<table>
+<tr><th>Suite</th><th>Covers</th></tr>
+<tr><td><code>parser.test.js</code></td><td>Markup, links, section links, escaping and break-out attempts</td></tr>
+<tr><td><code>wiki.test.js</code></td><td>Scripts in <code>index.html</code> parse; the shipped pages and the index match; files they use exist; malformed page and index files are rejected</td></tr>
+<tr><td><code>contents.test.js</code></td><td>The contents box, heading ids, <code>__TOC__</code> and <code>__NOTOC__</code></td></tr>
+<tr><td><code>folder.test.js</code></td><td>Matching a remembered folder to this wiki</td></tr>
+<tr><td><code>drafts.test.js</code></td><td>Draft storage and staleness</td></tr>
+<tr><td><code>sort.test.js</code>, <code>colours.test.js</code></td><td>Table sorting; page colours</td></tr>
+<tr><td><code>rename.test.js</code>, <code>undo.test.js</code></td><td>Link rewriting on rename; undo grouping</td></tr>
+<tr><td><code>filelist.test.js</code></td><td>Catalogues, galleries, JPEG captions and dates</td></tr>
+</table>
+<p>The interface and saving are not covered by tests; check them in a browser.</p>
+
+<h2 id="pitfalls">16. Easy things to break</h2>
+<div class="note">Read this list before changing <code>index.html</code>.</div>
+<ul>
+<li><strong>Test markers.</strong> Don't rename <code>PARSER-START</code>/<code>PARSER-END</code>, <code>// ----- Reading -----</code> or functions the tests name.</li>
+<li><strong>Parser safety.</strong> Escape first; <code>hold()</code> any tag with attributes; <code>unesc</code>/<code>esc</code> around titles and paths.</li>
+<li><strong>Save order.</strong> Conflicts → deletions → pages → index, with <code>keepVersion()</code> before every overwrite or delete.</li>
+<li><strong>Disk signatures.</strong> Keep <code>state.disk</code> and <code>state.diskIndex</code> current whenever files are read or written.</li>
+<li><strong>Unsaved typing.</strong> Call <code>okToDiscard()</code> before closing the editor or changing page.</li>
+<li><strong>Async renders.</strong> Check <code>seq !== renderSeq</code> after every <code>await</code>.</li>
+<li><strong>Shared browser storage.</strong> Key anything stored by the wiki's address.</li>
+<li><strong>Help page.</strong> Update <code>pages/wiki_help.js</code> (and its <code>modified</code> date in <code>contents.js</code>) when a feature changes.</li>
+<li><strong>Release number.</strong> Raise <code>&lt;p id="version"&gt;</code> once per pull request that changes the app: 1.x for features and fixes, 2.0 if older wikis would stop working.</li>
+</ul>
+
+<footer>miniwik technical overview · release 1.3 · December 2026</footer>
+</main>
+</body>
+</html>
