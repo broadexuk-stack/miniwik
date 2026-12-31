@@ -55,7 +55,9 @@ section{flex:1;overflow:auto;min-width:0;padding:16px 28px}
 #article dl{margin:.2em 0 .5em}
 #article dt{font-weight:bold}
 #article dd{margin:0 0 .1em 1.6em}
-#article li.task{list-style:none}
+/* The box takes the bullet's place, so the item's text lines up with the other bullet points. */
+#article li.task{list-style:none;position:relative}
+#article li.task>.tick:first-child{position:absolute;right:100%;margin-right:.3em;top:.1em}
 .tick{font-size:1.2em;line-height:1;border-radius:3px}
 .tick[tabindex]{cursor:pointer}
 .tick[tabindex]:hover{background:var(--hover)}
